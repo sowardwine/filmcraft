@@ -129,6 +129,9 @@ impl FilmcraftApp {
                 if self.session.prefs.timeline.confirm_drop_to_timeline && self.session.active_sequence().is_some() {
                     self.ui.pending_drop = Some(crate::state::DropPrompt { items: ids, pos, viewport });
                 } else {
+                    // the question was turned off, which leaves no trace on screen: say that the
+                    // drop went straight in, and where the question is switched back on
+                    self.ui.status = tlf!("Added to the Timeline: ask before adding is off in Settings ▸ Timeline");
                     let items = ids.into_iter().map(filmcraft_engine::project::ItemId).collect();
                     self.pending_timeline_drop = Some((items, pos, viewport));
                 }

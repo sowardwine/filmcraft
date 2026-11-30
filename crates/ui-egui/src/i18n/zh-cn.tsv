@@ -3827,3 +3827,4 @@ font style	Heavy	重体
 	Add to Timeline	添加到时间线
 	Do not ask again	不再询问
 	{n} item(s) were imported. Adding them where you dropped them overwrites the clips under the pointer.	已导入 {n} 个素材。按落点添加到时间线会覆盖该位置的片段。
+	Added to the Timeline: ask before adding is off in Settings ▸ Timeline	已加入时间线：『加入前询问』已在 设置 ▸ 时间轴 中关闭
