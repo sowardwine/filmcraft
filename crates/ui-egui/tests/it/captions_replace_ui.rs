@@ -44,6 +44,9 @@ impl Driver {
         let v = self.ok("ui.elements", json!({"prefix": prefix}));
         v.as_array().expect("elements").iter().filter_map(|e| e["id"].as_str().map(str::to_string)).collect()
     }
+    fn playhead(&mut self) -> i64 {
+        self.harness.state().session.playhead().0
+    }
     fn captions(&mut self) -> Vec<Value> {
         let r = self.exec("captions.list", json!({}));
         r["tracks"][0]["captions"].as_array().expect("captions").clone()
@@ -103,4 +106,58 @@ fn replace_all_rewrites_every_match_and_one_undo_brings_them_back() {
     let caps = d.captions();
     assert_eq!(caps[0]["text"], "模型开始赚钱", "one undo restores both replacements");
     assert_eq!(caps[1]["text"], "模型还在投入");
+}
+
+#[test]
+fn next_and_previous_step_through_the_matches() {
+    let dir = std::env::temp_dir().join(format!("filmcraft-caption-step-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let srt = dir.join("claude.srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:02,500\n模型开始赚钱\n\n2\n00:00:03,000 --> 00:00:04,000\n无关的一行\n\n3\n00:00:04,500 --> 00:00:05,500\n模型还在投入\n",
+    )
+    .expect("write srt");
+
+    let mut session = Session::default();
+    session.execute("file.openDemoProject", json!({})).expect("demo project");
+    let (tx, rx) = channel();
+    let app = FilmcraftApp::new(session).with_control(rx);
+    let harness = Harness::builder().with_size(egui::vec2(1600.0, 980.0)).with_max_steps(10_000).build_eframe(move |cc| {
+        filmcraft_ui_egui::framework::install_headless(&cc.egui_ctx);
+        app
+    });
+    let mut d = Driver { harness, tx };
+    d.frames(4);
+    d.exec("captions.import", json!({"path": srt.to_string_lossy()}));
+    d.ok("ui.panel.show", json!({"panel": "Text"}));
+    d.frames(2);
+    d.ok("ui.click", json!({"id": "text.captions.search"}));
+    d.ok("ui.type", json!({"text": "模型"}));
+    d.frames(3);
+    assert!(d.ids("text.captions.").iter().any(|s| s == "text.captions.findNext"), "the find bar offers stepping");
+
+    let caps = d.captions();
+    let starts: Vec<i64> = caps.iter().map(|c| c["start"].as_i64().expect("start")).collect();
+    d.exec("playhead.set", json!({"time": 0}));
+    assert_eq!(d.playhead(), 0, "the playhead starts at the top");
+    // the playhead starts before the first match, so Next takes the first one
+    d.ok("ui.click", json!({"id": "text.captions.findNext"}));
+    d.frames(2);
+    assert_eq!(d.playhead(), starts[0], "Next lands on the first match");
+    // the middle caption does not match: Next skips it
+    d.ok("ui.click", json!({"id": "text.captions.findNext"}));
+    d.frames(2);
+    assert_eq!(d.playhead(), starts[2], "Next skips the caption that does not match");
+    // past the last match it comes round to the first
+    d.ok("ui.click", json!({"id": "text.captions.findNext"}));
+    d.frames(2);
+    assert_eq!(d.playhead(), starts[0], "Next wraps to the first match");
+    // before the first match it comes round to the last
+    d.ok("ui.click", json!({"id": "text.captions.findPrev"}));
+    d.frames(2);
+    assert_eq!(d.playhead(), starts[2], "Previous wraps to the last match");
+    d.ok("ui.click", json!({"id": "text.captions.findPrev"}));
+    d.frames(2);
+    assert_eq!(d.playhead(), starts[0], "Previous steps back one match");
 }

@@ -187,7 +187,32 @@ fn captions(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             let n = filmcraft_project::caption::replace_text(&c.text, &find, "", false).1;
             (hits + n, rows + usize::from(n > 0))
         });
+        // the matches in track order, for the next/previous buttons: the captions a replace would
+        // touch, so stepping never lands on a row the Replace buttons would leave alone
+        let matches: Vec<(filmcraft_project::ClipId, filmcraft_time::Tick)> =
+            track.captions.iter().filter(|c| filmcraft_project::caption::replace_text(&c.text, &find, "", false).1 > 0).map(|c| (c.id, c.start)).collect();
         rep.horizontal(|ui| {
+            let can_nav = !matches.is_empty();
+            let prev = ui.add_enabled(can_nav, egui::Button::new(tl!("Previous")));
+            app.auto.add("text.captions.findPrev", prev.rect, "Previous match");
+            if prev.clicked() {
+                // the last match before the playhead, or the last match when there is none before it
+                if let Some((id, at)) = matches.iter().rfind(|(_, t)| *t < ph).or_else(|| matches.last()) {
+                    actions.push(("playhead.set".into(), json!({"time": at.0})));
+                    actions.push(("captions.select".into(), json!({"captions": [id.0]})));
+                    app.ui.caption_reveal = Some(id.0);
+                }
+            }
+            let next = ui.add_enabled(can_nav, egui::Button::new(tl!("Next")));
+            app.auto.add("text.captions.findNext", next.rect, "Next match");
+            if next.clicked() {
+                // the first match after the playhead, or the first match when there is none after it
+                if let Some((id, at)) = matches.iter().find(|(_, t)| *t > ph).or_else(|| matches.first()) {
+                    actions.push(("playhead.set".into(), json!({"time": at.0})));
+                    actions.push(("captions.select".into(), json!({"captions": [id.0]})));
+                    app.ui.caption_reveal = Some(id.0);
+                }
+            }
             let w = (ui.available_width() - 330.0).max(70.0);
             let resp = crate::widgets::accessible_name(
                 ui.add(egui::TextEdit::singleline(&mut app.ui.caption_replace).hint_text(tl!("Replace with")).desired_width(w)),
