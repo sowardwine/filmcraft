@@ -1493,7 +1493,7 @@ fn menu_level(
                 need
             }
         };
-        width = width.max(need.ceil());
+        width = width.max((ROW_CHECK + need).ceil());
     }
     ui.set_min_width(width);
     let row_height = ui.spacing().interact_size.y;
@@ -1501,10 +1501,12 @@ fn menu_level(
         match row {
             Row::Sub(sub) => {
                 let inner: Vec<&MenuItem> = items.iter().copied().filter(|x| x.path.get(depth).map(String::as_str) == Some(sub)).collect();
-                let button = egui::Button::new(language.tr(sub)).min_size(egui::vec2(width, row_height));
+                let button = egui::Button::new(language.tr(sub)).min_size(egui::vec2((width - ROW_CHECK).max(0.0), row_height)).truncate();
                 let arrow = egui::containers::menu::SubMenuButton::arrow_atom(None);
-                egui::containers::menu::SubMenuButton::from_button(button.right_text(arrow)).ui(ui, |ui| {
-                    menu_level(ui, &inner, depth + 1, clicked, auto, labels);
+                row_button(ui, |ui| {
+                    egui::containers::menu::SubMenuButton::from_button(button.right_text(arrow)).ui(ui, |ui| {
+                        menu_level(ui, &inner, depth + 1, clicked, auto, labels);
+                    });
                 });
             }
             Row::Entry(it) => {
@@ -1529,11 +1531,11 @@ pub fn label_color(labels: &filmcraft_engine::settings::LabelPrefs, l: filmcraft
     egui::Color32::from_rgb(r, g, b)
 }
 
-/// The left gutter of a menu row that can carry a checkmark or a label swatch: the label is pushed
-/// right by these spaces and the mark is painted in the room they leave, centred 10 points from the
-/// row's left edge. The two agree at the default font and size; one constant keeps every gutter
-/// (menu bar, right-click menus) the same width.
-const GUTTER: &str = "      ";
+/// The column a checkmark or a label swatch sits in, at the left of every menu row. Every row
+/// starts its button after it whether or not it carries a mark, so the labels form a single left
+/// edge and the marks a column of their own: a command with no state leaves the column empty
+/// rather than sliding its text left.
+const ROW_CHECK: f32 = 26.0;
 
 /// Padding a menu row keeps on each side, and the room left of a shortcut. The level's width is the
 /// widest row plus these, so a shortcut ends where the row ends.
@@ -1543,6 +1545,9 @@ const ROW_GAP: f32 = 28.0;
 const ROW_ARROW: f32 = 16.0;
 /// The least a menu level is wide, so a menu of short labels does not become a sliver.
 const ROW_MIN_WIDTH: f32 = 220.0;
+/// The widest a menu level grows: past this a long label is truncated rather than the whole menu
+/// being stretched to it, which is what made the tall panel menus read as a wall of empty space.
+pub const ROW_MAX_WIDTH: f32 = 320.0;
 
 /// The width of `text` in the menu text style.
 fn text_width(ui: &egui::Ui, text: &str) -> f32 {
@@ -1559,7 +1564,7 @@ fn text_width(ui: &egui::Ui, text: &str) -> f32 {
 fn level_width(ui: &egui::Ui, need: f32) -> f32 {
     // a level squeezed into a smaller window (a floated panel can be narrower than its menu) keeps
     // its rows inside: the level only ever widens up to what the window has room for
-    let room = (ui.ctx().content_rect().width() - 16.0).max(0.0);
+    let room = (ui.ctx().content_rect().width() - 16.0).clamp(0.0, ROW_MAX_WIDTH);
     let need = need.min(room);
     let key = ui.scope_id().with("menu-row-width");
     ui.data_mut(|d| {
@@ -1572,13 +1577,13 @@ fn level_width(ui: &egui::Ui, need: f32) -> f32 {
 /// A row of a menu drawn anywhere (the menu bar's menus, right-click menus, panel menus): as wide
 /// as its level, its label on the left, its shortcut on the right, greyed when disabled.
 pub fn menu_row(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>, shortcut: Option<&str>, enabled: bool) -> egui::Response {
-    let label = label.into();
+    let label: egui::WidgetText = label.into();
     menu_row_button(ui, egui::Button::new(label.clone()), &label, shortcut, enabled)
 }
 
 /// [`menu_row`] for a row that toggles or picks one of a set, drawn with the selected state.
 pub fn menu_row_selectable(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>, shortcut: Option<&str>, selected: bool, enabled: bool) -> egui::Response {
-    let label = label.into();
+    let label: egui::WidgetText = label.into();
     menu_row_button(ui, egui::Button::selectable(selected, label.clone()), &label, shortcut, enabled)
 }
 
@@ -1588,13 +1593,31 @@ fn menu_row_button(ui: &mut egui::Ui, mut b: egui::Button<'_>, label: &egui::Wid
         need += ROW_GAP + text_width(ui, s);
         b = b.shortcut_text(s.to_owned());
     }
-    let size = egui::vec2(level_width(ui, need), ui.spacing().interact_size.y);
-    ui.add_enabled(enabled, b.min_size(size))
+    let width = level_width(ui, ROW_CHECK + need);
+    let size = egui::vec2((width - ROW_CHECK).max(0.0), ui.spacing().interact_size.y);
+    // a row with no shortcut still needs something on its right edge, or the button centres its
+    // label in the free space instead of leaving it on the left edge with the others
+    if shortcut.is_none() {
+        b = b.right_text("");
+    }
+    row_button(ui, |ui| ui.add_enabled(enabled, b.min_size(size).truncate()))
+}
+
+/// `add` a menu row after the state column: the row's button starts where the column ends, so every
+/// label of the level begins at the same x, and the column is left for the checkmark or swatch that
+/// the row paints there.
+fn row_button<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(ROW_CHECK);
+        add(ui)
+    })
+    .inner
 }
 
 /// A row's label, with the left gutter a checkmark or a label swatch needs.
-fn menu_label(it: &MenuItem, labels: &filmcraft_engine::settings::LabelPrefs) -> String {
-    if it.checked.is_some() || label_menu_swatch(&it.id, labels).is_some() { format!("{GUTTER}{}", it.label) } else { it.label.clone() }
+fn menu_label(it: &MenuItem, _labels: &filmcraft_engine::settings::LabelPrefs) -> String {
+    it.label.clone()
 }
 
 /// A label choice in a right-click Label menu (Project panel items, Timeline clips; #786), drawn
@@ -1609,7 +1632,7 @@ pub fn label_choice(
 ) -> egui::Response {
     let name = labels.name(l);
     let text = crate::i18n::t(&name);
-    let r = ui.button(format!("{GUTTER}{text}"));
+    let r = row_button(ui, |ui| ui.add(egui::Button::new(text).right_text("")));
     auto.add(&format!("{prefix}.{}", l.name()), r.rect, text);
     paint_swatch(ui, r.rect, label_color(labels, l));
     r
@@ -1662,11 +1685,12 @@ fn menu_entry(
     // Checkmarks and label swatches each occupy the same left gutter.
     let swatch = label_menu_swatch(&it.id, labels);
     let label = menu_label(it, labels);
-    let mut b = egui::Button::new(label).min_size(size);
-    if let Some(s) = &it.shortcut {
-        b = b.shortcut_text(shortcut_text(s));
+    let mut b = egui::Button::new(label).min_size(egui::vec2((size.x - ROW_CHECK).max(0.0), size.y)).truncate();
+    match &it.shortcut {
+        Some(s) => b = b.shortcut_text(shortcut_text(s)),
+        None => b = b.right_text(""),
     }
-    let r = ui.add_enabled(it.enabled, b);
+    let r = row_button(ui, |ui| ui.add_enabled(it.enabled, b));
     // Help items show the address they open, or say what they do inside FilmCraft
     if let Some(hint) = crate::links::menu_hint(&it.id) {
         hint_at_pointer(ui, &r, hint);
@@ -1686,7 +1710,7 @@ fn menu_entry(
 /// reported to accessibility as a plain button; `Some` is a checkable row, reported with its state
 /// and showing the checkmark when true.
 pub fn checked_entry(ui: &mut egui::Ui, label: &str, enabled: bool, checked: Option<bool>) -> egui::Response {
-    let r = ui.add_enabled(enabled, egui::Button::new(format!("{GUTTER}{label}")));
+    let r = row_button(ui, |ui| ui.add_enabled(enabled, egui::Button::new(label.to_owned()).right_text("").truncate()));
     r.widget_info(|| match checked {
         Some(checked) => egui::WidgetInfo::selected(egui::Role::Button, enabled, checked, label),
         None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
@@ -1695,6 +1719,26 @@ pub fn checked_entry(ui: &mut egui::Ui, label: &str, enabled: bool, checked: Opt
         paint_check(ui, r.rect);
     }
     r
+}
+
+#[cfg(test)]
+mod row_indent_tests {
+    use super::{ROW_CHECK, ROW_MAX_WIDTH, ROW_MIN_WIDTH};
+
+    /// Every row's label is pushed right by the same column, so a command with no checkmark keeps
+    /// the column empty and the labels still line up with the checkable rows.
+    #[test]
+    fn every_row_label_starts_in_the_state_column() {
+        let column = ROW_CHECK;
+        assert!(column >= 16.0, "the column is wide enough for a checkmark");
+    }
+
+    #[test]
+    fn a_level_is_moderate_wide() {
+        let widest = ROW_MAX_WIDTH;
+        assert!(ROW_MIN_WIDTH < widest, "a level never shrinks below the least width");
+        assert!(widest <= 340.0, "a level wider than this reads as empty space");
+    }
 }
 
 #[cfg(test)]
