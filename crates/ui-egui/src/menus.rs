@@ -1646,7 +1646,8 @@ pub fn label_choice(
 
 /// A checkmark in the left gutter of the menu row `row`.
 fn paint_check(ui: &egui::Ui, row: egui::Rect) {
-    let c = row.left_center() + egui::vec2(10.0, 0.0);
+    // the gutter is the column the row's button left free on its left
+    let c = row.left_center() + egui::vec2(10.0 - ROW_CHECK, 0.0);
     let st = egui::Stroke::new(1.5, ui.visuals().text_color());
     ui.painter().line_segment([c + egui::vec2(-4.0, 0.0), c + egui::vec2(-1.0, 3.0)], st);
     ui.painter().line_segment([c + egui::vec2(-1.0, 3.0), c + egui::vec2(4.5, -3.5)], st);
@@ -1654,7 +1655,7 @@ fn paint_check(ui: &egui::Ui, row: egui::Rect) {
 
 /// A label swatch in the left gutter of the menu row `row`.
 fn paint_swatch(ui: &egui::Ui, row: egui::Rect, color: egui::Color32) {
-    let rect = egui::Rect::from_center_size(row.left_center() + egui::vec2(10.0, 0.0), egui::vec2(12.0, 12.0));
+    let rect = egui::Rect::from_center_size(row.left_center() + egui::vec2(10.0 - ROW_CHECK, 0.0), egui::vec2(12.0, 12.0));
     ui.painter().rect_filled(rect, 2.0, color);
     ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ui.visuals().widgets.inactive.bg_stroke.color), egui::StrokeKind::Inside);
 }
