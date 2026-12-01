@@ -59,11 +59,25 @@ fn a_panel_menu_shows_every_row_above_its_panel() {
     d.click("panel.menu.Timeline");
     d.frames(3);
     let _ = screenshot(&mut d, "panel-menu-rows");
-    let rows = rows(&mut d, "panel.menu.Timeline.");
-    assert!(rows.len() >= 4, "the panel menu shows its rows: {rows:?}");
-    for (id, r) in &rows {
+    let timeline_rows = rows(&mut d, "panel.menu.Timeline.");
+    // the whole menu, not the four rows a sliver-tall area would show behind a scrollbar
+    assert!(timeline_rows.len() >= 9, "the panel menu shows all its rows: {timeline_rows:?}");
+    // the rows are one run down the level: no row sits on another and none is missing
+    let mut tops: Vec<f32> = timeline_rows.iter().map(|(_, r)| r[1]).collect();
+    tops.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert!(tops.windows(2).all(|w| w[1] > w[0]), "the rows are stacked: {tops:?}");
+    for (id, r) in &timeline_rows {
         assert!(r[2] <= filmcraft_ui_egui::menus::ROW_MAX_WIDTH + 1.0, "{id} is {} wide", r[2]);
     }
+    // the menu's viewport is the window's height, not the panel's: the Project menu is taller than
+    // its panel and used to be cut off at the panel's bottom edge
+    let mut d = Driver::demo();
+    d.click("panel.menu.Project");
+    d.frames(3);
+    let scroll = rows(&mut d, "panel.menu.scroll");
+    assert!(scroll.len() == 1, "the panel menu has a viewport: {scroll:?}");
+    let height = scroll[0].1[3];
+    assert!(height > 500.0, "the Project's menu keeps the window's height: {height}");
 }
 
 fn rows(d: &mut Driver, prefix: &str) -> Vec<(String, [f32; 4])> {

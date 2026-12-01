@@ -465,15 +465,42 @@ pub fn panel_menu_area(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     // its elements are registered in the window that draws them
     let outer = std::mem::replace(&mut app.auto.viewport, viewport);
     let mut close = false;
+    // The menu opens where it was clicked, and if that leaves too little room below it opens
+    // upwards instead: a menu cut off at the window's bottom edge asks to be scrolled through
+    // even when its rows would fit above the click. The height is the one the menu drew at last
+    // frame, so the first frame after opening is the only one that can be placed too low.
+    let screen = ui.ctx().content_rect();
+    let opened = ui.ctx().data(|d| d.get_temp::<f32>(id.with("height")));
+    let below = (screen.max.y - pos.y - 16.0).max(120.0);
+    let above = (pos.y - screen.min.y - 16.0).max(120.0);
+    // a menu opens downwards until it would leave the window: then it opens upwards, its last row
+    // by the button, and only a menu too tall for either side scrolls
+    let (placed, room) = match opened {
+        Some(height) if height <= below => (pos, below),
+        Some(height) if height <= above => (egui::pos2(pos.x, pos.y - height), above),
+        _ => (pos, below),
+    };
     // A panel's menu must sit above the panel it belongs to: the pane draws its own body into the
     // foreground layer after this, which used to cover all but the menu's first rows.
-    let area = egui::Area::new(id.with("area")).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            // The bar's menus take the suite's menu style through their config; this one is an area
-            // of its own, so it takes it here: rows are flat until hovered, as a native menu's are.
-            crate::theme::menu_style(ui.style_mut());
-            let scroll =
-                egui::ScrollArea::vertical().id_salt("panel-menu-scroll").max_height((ui.ctx().content_rect().height() - 16.0).max(0.0)).show(ui, |ui| {
+    //
+    // The area is given the window's height to lay itself out in: left to its default size it
+    // hands the rows a sliver of height, and the menu shows its first four rows and a scrollbar
+    // with the rest of them waiting behind it.
+    let area = egui::Area::new(id.with("area"))
+        .order(egui::Order::Foreground)
+        .default_size(egui::vec2(crate::menus::ROW_MAX_WIDTH, (screen.height() - 32.0).max(0.0)))
+        .fixed_pos(placed)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                // The menu hangs off a panel and would otherwise take the panel's own bounds: it is
+                // sized and clipped by the window, so that a menu is never cut at a panel's edge.
+                let screen = ui.ctx().content_rect();
+                ui.set_max_height(screen.height());
+                ui.set_clip_rect(screen);
+                // The bar's menus take the suite's menu style through their config; this one is an area
+                // of its own, so it takes it here: rows are flat until hovered, as a native menu's are.
+                crate::theme::menu_style(ui.style_mut());
+                let scroll = egui::ScrollArea::vertical().id_salt("panel-menu-scroll").max_height(room).show(ui, |ui| {
                     // a small window (a floated panel can be narrower than the menu) takes the menu at its width
                     let width = (ui.ctx().content_rect().width() - 16.0).min(crate::menus::ROW_MAX_WIDTH);
                     ui.set_min_width(190.0_f32.min(width.max(0.0)));
@@ -517,9 +544,10 @@ pub fn panel_menu_area(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
                     }
                     close |= panel_items(app, ui, p);
                 });
-            app.auto.add("panel.menu.scroll", scroll.inner_rect, "Panel menu");
+                app.auto.add("panel.menu.scroll", scroll.inner_rect, "Panel menu");
+            });
         });
-    });
+    ui.ctx().data_mut(|d| d.insert_temp(id.with("height"), area.response.rect.height()));
     // A click elsewhere or Escape closes the menu. The click that opened it is over the tab, not
     // the menu, and must not close it again in the same frame.
     let fresh = ui.ctx().data(|d| d.get_temp::<u64>(egui::Id::unique("panel-menu-opened"))) == Some(ui.ctx().cumulative_frame_nr());

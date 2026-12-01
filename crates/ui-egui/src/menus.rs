@@ -1600,7 +1600,12 @@ fn menu_row_button(ui: &mut egui::Ui, mut b: egui::Button<'_>, label: &egui::Wid
     if shortcut.is_none() {
         b = b.right_text("");
     }
-    row_button(ui, |ui| ui.add_enabled(enabled, b.min_size(size).truncate()))
+    let text = label.text().to_owned();
+    let r = row_button(ui, |ui| ui.add_enabled(enabled, b.min_size(size).truncate()));
+    // the right-hand filler the row needs to keep its label on the left also empties the button's
+    // own accessibility label, so the label is stated here
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &text));
+    r
 }
 
 /// `add` a menu row after the state column: the row's button starts where the column ends, so every
@@ -1632,7 +1637,8 @@ pub fn label_choice(
 ) -> egui::Response {
     let name = labels.name(l);
     let text = crate::i18n::t(&name);
-    let r = row_button(ui, |ui| ui.add(egui::Button::new(text).right_text("")));
+    let r = row_button(ui, |ui| ui.add(egui::Button::new(text)));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     auto.add(&format!("{prefix}.{}", l.name()), r.rect, text);
     paint_swatch(ui, r.rect, label_color(labels, l));
     r
@@ -1691,6 +1697,7 @@ fn menu_entry(
         None => b = b.right_text(""),
     }
     let r = row_button(ui, |ui| ui.add_enabled(it.enabled, b));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, it.enabled, &it.label));
     // Help items show the address they open, or say what they do inside FilmCraft
     if let Some(hint) = crate::links::menu_hint(&it.id) {
         hint_at_pointer(ui, &r, hint);
