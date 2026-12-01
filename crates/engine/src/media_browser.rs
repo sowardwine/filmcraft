@@ -562,11 +562,13 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     // folders without media, or with sub-folders that could not be listed: reported alongside
     // whatever did import, not silently skipped
     let folder_errors: Vec<String> = walk_errors.into_iter().chain(empty.iter().map(|e| format!("{e}: no media files"))).collect();
+    // a file the project already holds is shown where it is rather than imported again
+    let dedupe = bool_p(p, "dedupe").unwrap_or(false);
     if folders.is_empty() {
         if files.is_empty() && !folder_errors.is_empty() {
             return Err(bad("mediaBrowser.import", folder_errors.join("; ")));
         }
-        let mut q = json!({"paths": files, "imageSequence": seq});
+        let mut q = json!({"paths": files, "imageSequence": seq, "dedupe": dedupe});
         if let Some(b) = bin {
             q["bin"] = json!(b);
         }
@@ -591,8 +593,6 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut out = serde_json::Map::new();
     merge_import(&mut out, json!({"items": [], "errors": folder_errors, "bins": []}));
-    // a file the project already holds is shown where it is rather than imported again
-    let dedupe = bool_p(p, "dedupe").unwrap_or(false);
     if !files.is_empty() {
         import_into(s, &files, bin, dedupe, &mut out);
     }
@@ -805,7 +805,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             r#"{"fileTypes":"all|video|audio|image|project|caption|<ext>"?,"view":"list|thumbnails"?,"columns":[str]?,"columnWidths":{str:f32}?,"importAsImageSequence":bool?,"hoverScrub":bool?,"thumbnailSize":f32?}"#,
             settings,
         ),
-        c("mediaBrowser.import", "Import", r#"{"paths":[str]?,"bin":binId?,"imageSequence":bool?}"#, import),
+        c("mediaBrowser.import", "Import", r#"{"paths":[str]?,"bin":binId?,"imageSequence":bool?,"dedupe":bool?}"#, import),
         CommandSpec {
             id: "mediaBrowser.openInSource",
             label: "Open In Source Monitor",

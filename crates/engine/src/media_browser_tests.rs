@@ -433,3 +433,18 @@ fn a_failed_file_import_still_reports_the_empty_folders() {
     let e = s.execute("mediaBrowser.import", json!({"paths": ["/Shoot/missing.wav", "/Shoot/Empty"], "imageSequence": false})).unwrap_err();
     assert!(e.to_string().contains("/Shoot/Empty: no media files"), "{e}");
 }
+
+/// The Media Browser's import says which item the project already had, instead of copying it.
+#[test]
+fn importing_a_file_twice_from_the_browser_shows_the_item_it_has() {
+    let dir = crate::media_test_util::tmp_dir("mb-dedupe");
+    let a = dir.join("lesson.mov");
+    crate::media_test_util::make_movie(&a, filmcraft_media::DemoScene::Aurora, 64, 36, 24);
+    let mut s = Session::default();
+    let first = s.execute("mediaBrowser.import", json!({"paths": [a.to_string_lossy()], "dedupe": true})).unwrap();
+    let id = first["items"][0].as_u64().unwrap();
+    let again = s.execute("mediaBrowser.import", json!({"paths": [a.to_string_lossy()], "dedupe": true})).unwrap();
+    assert_eq!(again["items"].as_array().unwrap().len(), 0, "nothing new: {again}");
+    assert_eq!(again["existing"], json!([id]), "{again}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
