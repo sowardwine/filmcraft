@@ -24,12 +24,24 @@ impl FilmcraftApp {
                         return Ok(Value::Null);
                     }
                     let bin = bin.unwrap_or_else(|| json!(app.import_bin().0));
-                    let r = app.session.execute("file.import", json!({"paths": paths, "bin": bin})).map_err(|e| e.to_string());
+                    let r = app.session.execute("file.import", json!({"paths": paths, "bin": bin, "dedupe": true})).map_err(|e| e.to_string());
                     if let Ok(v) = &r {
                         if let Some(errs) = v.get("errors").and_then(Value::as_array)
                             && !errs.is_empty()
                         {
                             app.ui.status = errs.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ");
+                        } else if let Some(existing) = v.get("existing").and_then(Value::as_array)
+                            && !existing.is_empty()
+                        {
+                            // the import found the file already in the project and showed it
+                            let name = existing
+                                .first()
+                                .and_then(Value::as_u64)
+                                .and_then(|id| app.session.project.item(filmcraft_project::ItemId(id)).map(|it| it.name.clone()));
+                            app.ui.status = match name {
+                                Some(name) => tlf!("Already in the project: {name}", name = name),
+                                None => tl!("Already in the project").to_string(),
+                            };
                         } else if let Some(presets) = v.get("presets").and_then(Value::as_array)
                             && !presets.is_empty()
                         {

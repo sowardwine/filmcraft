@@ -494,8 +494,8 @@ fn merge_import(out: &mut serde_json::Map<String, Value>, r: Value) {
 }
 
 /// Run `file.import` and merge its result; a failure becomes an error of the merged result.
-fn import_into(s: &mut Session, files: &[String], bin: Option<u64>, out: &mut serde_json::Map<String, Value>) {
-    let mut q = json!({"paths": files, "imageSequence": false});
+fn import_into(s: &mut Session, files: &[String], bin: Option<u64>, dedupe: bool, out: &mut serde_json::Map<String, Value>) {
+    let mut q = json!({"paths": files, "imageSequence": false, "dedupe": dedupe});
     if let Some(b) = bin {
         q["bin"] = json!(b);
     }
@@ -507,16 +507,17 @@ fn import_into(s: &mut Session, files: &[String], bin: Option<u64>, out: &mut se
 
 /// Import a folder as a bin named after it, in `parent`: its files go into the bin, each
 /// sub-folder becomes a bin inside it (Premiere's Media Browser keeps the folder structure).
-fn import_folder(s: &mut Session, folder: &Folder, parent: Option<u64>, out: &mut serde_json::Map<String, Value>) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn import_folder(s: &mut Session, folder: &Folder, parent: Option<u64>, dedupe: bool, out: &mut serde_json::Map<String, Value>) -> Result<()> {
     let name = folder.name.clone();
     let bin = s.edit("New Bin", |pr, _| Ok(pr.add_bin(&name, parent.map(filmcraft_project::BinId))))?;
     merge_import(out, json!({"bins": [bin.0]}));
     if !folder.files.is_empty() {
-        import_into(s, &folder.files, Some(bin.0), out);
+        import_into(s, &folder.files, Some(bin.0), dedupe, out);
     }
     // recursion as deep as the walk went, which is bounded
     for sub in &folder.subs {
-        import_folder(s, sub, Some(bin.0), out)?;
+        import_folder(s, sub, Some(bin.0), dedupe, out)?;
     }
     Ok(())
 }
@@ -590,11 +591,13 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut out = serde_json::Map::new();
     merge_import(&mut out, json!({"items": [], "errors": folder_errors, "bins": []}));
+    // a file the project already holds is shown where it is rather than imported again
+    let dedupe = bool_p(p, "dedupe").unwrap_or(false);
     if !files.is_empty() {
-        import_into(s, &files, bin, &mut out);
+        import_into(s, &files, bin, dedupe, &mut out);
     }
     for f in &folders {
-        import_folder(s, f, bin, &mut out)?;
+        import_folder(s, f, bin, dedupe, &mut out)?;
     }
     Ok(Value::Object(out))
 }

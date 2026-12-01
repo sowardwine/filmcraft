@@ -786,18 +786,26 @@ fn file_dialog_import_uses_shown_bin_unless_explicit() {
     let dir = media_dir("import-bin");
     let path = dir.join("a-interview.wav").to_string_lossy().into_owned();
     let mut app = FilmcraftApp::new(Session::default());
-    app.hooks.pick_files = Some(Box::new(move |_| vec![path.clone()]));
     let parent = app.session.execute("file.newBin", json!({"name": "Footage"})).unwrap()["bin"].as_u64().unwrap();
     let child = app.session.execute("file.newBin", json!({"name": "Selects", "parent": parent})).unwrap()["bin"].as_u64().unwrap();
     let root = app.session.project.root.id.0;
     app.ui.project_panel.tabs.push(filmcraft_ui_egui::panels::project::BinTab { bin: parent, ..Default::default() });
-    for (shown, tab, params, expected) in [
+    // each pass imports a file of its own: the same file twice is shown, not imported again
+    let wav = std::fs::read(&path).unwrap();
+    for (n, (shown, tab, params, expected)) in [
         (None, None, json!({}), root),
         (Some(child), None, json!({}), child),
         (Some(child), Some(0), json!({}), parent),
         (Some(child), None, json!({"bin": null}), root),
         (Some(parent), None, json!({"bin": child}), child),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = dir.join(format!("a-interview-{n}.wav"));
+        std::fs::write(&path, &wav).unwrap();
+        let path = path.to_string_lossy().into_owned();
+        app.hooks.pick_files = Some(Box::new(move |_| vec![path.clone()]));
         app.ui.project_panel.bin = shown;
         app.ui.project_panel.active_tab = tab;
         let result = app.file_dialog("file.import", &params).unwrap();
@@ -1746,4 +1754,22 @@ fn new_items_land_in_the_bin_of_the_panel_they_were_made_in() {
     d.ok("ui.menu.invoke", json!({"id": "file.newBarsAndTone"}));
     let id = newest(&mut d);
     assert_eq!(parent(&mut d, id), Some(filmcraft_project::BinId(other)), "no bin: the shown one");
+}
+
+/// A lesson's footage dragged in twice stays one item: the second import shows the file the project
+/// already has, selected, and says so instead of copying it into the bins again.
+#[test]
+fn importing_a_file_twice_shows_the_item_already_in_the_project() {
+    let dir = media_dir("import-dedupe");
+    let path = dir.join("a-interview.wav").to_string_lossy().into_owned();
+    let mut app = FilmcraftApp::new(Session::default());
+    app.hooks.pick_files = Some(Box::new(move |_| vec![path.clone()]));
+    let first = app.file_dialog("file.import", &json!({})).unwrap();
+    let item = ItemId(first["items"][0].as_u64().unwrap());
+    let again = app.file_dialog("file.import", &json!({})).unwrap();
+    assert!(again["items"].as_array().unwrap().is_empty(), "nothing new: {again}");
+    assert_eq!(again["existing"], json!([item.0]), "{again}");
+    assert_eq!(app.session.state.project_selection, vec![item], "the item is selected");
+    assert!(app.ui.status.contains("Already in the project"), "{}", app.ui.status);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

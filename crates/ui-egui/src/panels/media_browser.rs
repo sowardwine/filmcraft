@@ -357,7 +357,7 @@ fn node(
             ui.close();
         }
         if crate::menus::menu_row(ui, tl!("Import"), None, true).clicked() {
-            exec(app, ctx, "mediaBrowser.import", json!({"paths": [path]}));
+            exec(app, ctx, "mediaBrowser.import", json!({"paths": [path], "dedupe": true}));
             ui.close();
         }
         if section == "recent" && crate::menus::menu_row(ui, tl!("Clear Recent Directories"), None, true).clicked() {
@@ -410,7 +410,7 @@ fn entry_interactions(app: &mut FilmcraftApp, ui: &egui::Ui, resp: &egui::Respon
             exec(app, &ctx, "mediaBrowser.navigate", json!({"path": e.path}));
             refresh(&ctx);
         } else if matches!(e.kind, "project" | "caption") {
-            exec(app, &ctx, "mediaBrowser.import", json!({"paths": [e.path]}));
+            exec(app, &ctx, "mediaBrowser.import", json!({"paths": [e.path], "dedupe": true}));
         } else {
             exec(app, &ctx, "mediaBrowser.openInSource", json!({"path": e.path}));
         }
@@ -423,7 +423,7 @@ fn entry_interactions(app: &mut FilmcraftApp, ui: &egui::Ui, resp: &egui::Respon
         let b = crate::menus::menu_row(ui, tl!("Import"), None, true);
         app.auto.add("mediaBrowser.entryMenu.import", b.rect, "Import");
         if b.clicked() {
-            exec(app, &ctx, "mediaBrowser.import", json!({"paths": paths, "imageSequence": false}));
+            exec(app, &ctx, "mediaBrowser.import", json!({"paths": paths, "imageSequence": false, "dedupe": true}));
             ui.close();
         }
         if !e.is_dir {
@@ -831,7 +831,7 @@ pub fn panel_menu(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
         close = true;
     }
     if item(app, ui, "import", tl!("Import"), has_sel, None, "") {
-        exec(app, &ctx, "mediaBrowser.import", json!({}));
+        exec(app, &ctx, "mediaBrowser.import", json!({"dedupe": true}));
         close = true;
     }
     if item(app, ui, "openInSource", tl!("Open In Source Monitor"), has_sel, None, "Shift+O") {

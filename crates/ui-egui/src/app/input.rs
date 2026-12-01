@@ -101,13 +101,23 @@ impl FilmcraftApp {
         // (Premiere's behaviour): `mediaBrowser.import` walks it with the Media Browser's depth and
         // folder budgets. Plain files import exactly as before: `imageSequence: false` keeps
         // `file.import`'s single-file behaviour.
-        let imported = self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": self.import_bin().0, "imageSequence": false}));
+        let imported = self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": self.import_bin().0, "imageSequence": false, "dedupe": true}));
         // Say why a drop did not fully import (a folder without media, an unsupported file), as the
         // Import dialog does.
         match &imported {
             Ok(v) => {
                 if let Some(errs) = v["errors"].as_array().filter(|e| !e.is_empty()) {
                     self.ui.status = errs.iter().filter_map(|e| e.as_str()).collect::<Vec<_>>().join("; ");
+                } else if let Some(existing) = v["existing"].as_array().filter(|e| !e.is_empty()) {
+                    // the drop found the file already in the project and showed it there
+                    let name = existing
+                        .first()
+                        .and_then(|v| v.as_u64())
+                        .and_then(|id| self.session.project.item(filmcraft_engine::project::ItemId(id)).map(|it| it.name.clone()));
+                    self.ui.status = match name {
+                        Some(name) => tlf!("Already in the project: {name}", name = name),
+                        None => tl!("Already in the project").to_string(),
+                    };
                 } else if let Some(presets) = v["presets"].as_array().filter(|p| !p.is_empty()) {
                     // dropped preset files land in the Presets bin: open it and say how many
                     if !self.ui.expanded_fx.iter().any(|k| k == "Presets") {
@@ -122,7 +132,9 @@ impl FilmcraftApp {
             && let Some((pos, viewport)) = pointer
             && self.session.prefs.timeline.drop_import_to_timeline
         {
-            let ids: Vec<u64> = v["items"].as_array().map(|a| a.iter().filter_map(|i| i.as_u64()).collect()).unwrap_or_default();
+            let mut ids: Vec<u64> = v["items"].as_array().map(|a| a.iter().filter_map(|i| i.as_u64()).collect()).unwrap_or_default();
+            // a file the project already had goes onto the Timeline as the item it already is
+            ids.extend(v["existing"].as_array().map(|a| a.iter().filter_map(|i| i.as_u64())).into_iter().flatten());
             if !ids.is_empty() {
                 // A drop onto an open sequence is the one that can overwrite clips under the
                 // pointer: ask first unless the user turned the question off (#5259).

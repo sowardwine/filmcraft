@@ -194,3 +194,25 @@ fn open_demo_project_clears_saved_path_so_save_does_not_overwrite() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Importing a file the project already lists shows that item again instead of adding a duplicate:
+/// the bins fill with the same clip twice when a lesson's footage is dragged in again.
+#[test]
+fn importing_a_file_twice_keeps_the_one_item() {
+    let dir = crate::media_test_util::tmp_dir("dedupe");
+    let a = dir.join("lesson.mov");
+    crate::media_test_util::make_movie(&a, filmcraft_media::DemoScene::Aurora, 64, 36, 24);
+    let mut s = Session::default();
+    let first = s.execute("file.import", json!({"paths": [a.to_string_lossy()], "dedupe": true})).unwrap();
+    let id = first["items"][0].as_u64().unwrap();
+    let count = s.project.items.len();
+    s.drain_events();
+    // the same file, spelled with a detour through its folder
+    let again = s.execute("file.import", json!({"paths": [format!("{}/./lesson.mov", dir.to_string_lossy())], "dedupe": true})).unwrap();
+    assert_eq!(again["items"].as_array().unwrap().len(), 0, "nothing new is imported: {again}");
+    assert_eq!(again["existing"], json!([id]), "the item the project already had: {again}");
+    assert_eq!(s.project.items.len(), count, "no second copy of the file");
+    assert_eq!(s.state.project_selection, vec![ItemId(id)]);
+    assert!(s.drain_events().iter().any(|e| matches!(e, Event::RevealInProject(i) if i.0 == id)), "the panel is asked to show it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
