@@ -49,9 +49,13 @@ impl FilmcraftApp {
         let audition = crate::menus::targets_source(self, params)
             && (cued || !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser));
         if audition {
+            // The picture follows the sound: Space switches which monitor is on screen, so the
+            // item auditioned is the one the viewer can see.
+            self.ui.monitor = crate::state::Monitor::Source;
             self.toggle_source_play()?;
             return Ok(json!({"playing": self.source_playback.clock.playing}));
         }
+        self.ui.monitor = crate::state::Monitor::Program;
         if self.source_playback.clock.playing {
             self.stop_source();
         }

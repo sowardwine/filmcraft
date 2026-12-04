@@ -875,6 +875,7 @@ fn space_plays_the_selected_project_item_in_the_source_monitor() {
     assert!(!d.app().playback.playing, "the sequence does not start playing");
     let ui = d.ok("ui.inspect", json!({}))["ui"].clone();
     assert_eq!(ui["focused"], json!("Source"), "the focus follows the playback: {ui}");
+    assert_eq!(ui["monitor"], json!("Source"), "the picture follows the sound: {ui}");
     d.menu("playback.toggle");
     assert!(!d.app().source_playback.clock.playing, "the next Space stops the Source playback");
 
@@ -915,6 +916,7 @@ fn space_plays_the_selected_project_item_in_the_source_monitor() {
     d.frames(2);
     d.menu("playback.toggle");
     assert!(d.app().playback.playing, "on the Timeline Space plays the sequence");
+    assert_eq!(d.app().ui.monitor, filmcraft_ui_egui::state::Monitor::Program, "and the picture goes back to the Program monitor");
     assert!(!d.app().source_playback.clock.playing);
     d.menu("playback.toggle");
 }
