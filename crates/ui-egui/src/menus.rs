@@ -206,6 +206,16 @@ pub fn targets_source(app: &FilmcraftApp, params: &Value) -> bool {
     match params.get("monitor").and_then(Value::as_str) {
         Some("source") => true,
         Some(_) => false,
+        // A media item picked in the Project panel is what the user means to audition there, so
+        // Space plays that item in the Source monitor instead of the sequence (#6013). The first
+        // Space also moves the focus to the Source panel, so the next one keeps acting there until
+        // the pointer goes back to the Timeline or the Program monitor.
+        None if app.ui.mode != Mode::Export
+            && matches!(app.ui.focused, PanelKind::Project | PanelKind::MediaBrowser)
+            && !app.session.state.project_selection.is_empty() =>
+        {
+            true
+        }
         None => app.ui.mode != Mode::Export && app.ui.on_source_monitor(),
     }
 }
@@ -548,6 +558,9 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
             return Ok(Value::Null);
         }
         "playback.toggle" if targets_source(app, &params) => {
+            // Only a Project panel that owns the focus hands its selection to the Source monitor:
+            // the Source monitor's own clip, opened by a double-click elsewhere, stays as it is.
+            app.cue_source_from_selection();
             app.toggle_source_play()?;
             return Ok(json!({"playing": app.source_playback.clock.playing}));
         }

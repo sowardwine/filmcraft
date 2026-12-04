@@ -854,3 +854,36 @@ fn elements_answer_promptly_once_the_timeline_is_at_rest() {
         assert!(n <= 3, "ui.elements took {n} frames at rest after zooming to {pps} px/s");
     }
 }
+
+/// #6013: Space in the Project panel auditions the selected item instead of the sequence, and the
+/// focus follows the playback so the next Space keeps acting on the Source monitor — switching
+/// monitors without a click. An empty selection keeps Space on the Program monitor.
+#[test]
+fn space_plays_the_selected_project_item_in_the_source_monitor() {
+    use filmcraft_ui_egui::dock::PanelKind;
+
+    let mut d = Driver::demo();
+    let project = d.exec("project.inspect", json!({}));
+    let item = first_media_item(&project).expect("media item");
+
+    d.exec("project.select", json!({"items": [item]}));
+    d.app().ui.focused = PanelKind::Project;
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().source_playback.clock.playing, "the picked item auditions in the Source monitor");
+    assert_eq!(d.app().session.state.source_item.map(|i| i.0), Some(item));
+    assert!(!d.app().playback.playing, "the sequence does not start playing");
+    let ui = d.ok("ui.inspect", json!({}))["ui"].clone();
+    assert_eq!(ui["focused"], json!("Source"), "the focus follows the playback: {ui}");
+    d.menu("playback.toggle");
+    assert!(!d.app().source_playback.clock.playing, "the next Space stops the Source playback");
+
+    // back on the Timeline — no item picked — Space is the sequence's again
+    d.exec("project.select", json!({"items": []}));
+    d.app().ui.focused = PanelKind::Timeline;
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().playback.playing, "on the Timeline Space plays the sequence");
+    assert!(!d.app().source_playback.clock.playing);
+    d.menu("playback.toggle");
+}

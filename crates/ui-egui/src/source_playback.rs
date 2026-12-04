@@ -20,6 +20,28 @@ pub struct SourcePlayback {
 }
 
 impl FilmcraftApp {
+    /// Puts the Project panel's selection in the Source monitor, so Space on a freshly picked item
+    /// auditions that item. Returns whether the Source monitor has something to play: a bin, a
+    /// sequence that cannot be auditioned or an empty selection leaves the transport on the
+    /// Program. The focus follows the playback, which is what makes Space switch monitors without
+    /// a click (#6013).
+    pub fn cue_source_from_selection(&mut self) -> bool {
+        if !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser) {
+            return false;
+        }
+        let Some(item) = self.session.state.project_selection.first().copied() else {
+            return false;
+        };
+        if self.session.state.source_item != Some(item) && self.session.execute("source.open", json!({"item": item.0, "focus": false})).is_err() {
+            return false;
+        }
+        if self.playback.playing {
+            self.stop();
+        }
+        self.ui.focused = crate::dock::PanelKind::Source;
+        true
+    }
+
     pub fn toggle_source_play(&mut self) -> Result<(), String> {
         if self.source_playback.clock.playing {
             self.stop_source();
