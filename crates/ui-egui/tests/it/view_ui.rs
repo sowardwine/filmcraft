@@ -878,6 +878,37 @@ fn space_plays_the_selected_project_item_in_the_source_monitor() {
     d.menu("playback.toggle");
     assert!(!d.app().source_playback.clock.playing, "the next Space stops the Source playback");
 
+    // A row that is not playable (a bin) leaves Space on the sequence instead of replaying
+    // whatever the Source monitor happened to hold.
+    let root = d.exec("project.inspect", json!({}))["root"].clone();
+    let bin = root["children"]
+        .as_array()
+        .and_then(|kids| kids.iter().find(|k| k.get("children").is_some() && k.get("type").is_none()))
+        .and_then(|k| k["id"].as_i64())
+        .expect("a bin in the demo project");
+    d.exec("project.select", json!({"items": [bin]}));
+    d.app().ui.focused = PanelKind::Project;
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().playback.playing, "a bin selection falls back to playing the sequence");
+    assert!(!d.app().source_playback.clock.playing, "and does not start the Source monitor");
+    d.menu("playback.toggle");
+    assert!(!d.app().playback.playing);
+
+    // Starting the sequence stops a Source monitor that was left running.
+    d.exec("project.select", json!({"items": [item]}));
+    d.app().ui.focused = PanelKind::Project;
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().source_playback.clock.playing);
+    d.app().ui.focused = PanelKind::Timeline;
+    d.exec("project.select", json!({"items": []}));
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().playback.playing, "the sequence plays");
+    assert!(!d.app().source_playback.clock.playing, "and the Source monitor is stopped");
+    d.menu("playback.toggle");
+
     // back on the Timeline — no item picked — Space is the sequence's again
     d.exec("project.select", json!({"items": []}));
     d.app().ui.focused = PanelKind::Timeline;

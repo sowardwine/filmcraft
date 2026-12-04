@@ -6,7 +6,7 @@ use filmcraft_engine::clip_ops::source_view;
 use filmcraft_project::{ItemId, ItemKind};
 use filmcraft_render::SourceProvider;
 use filmcraft_time::Tick;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{AUDIO_RETRY_S, AUDIO_STALL_S, FilmcraftApp, Playback, shuttle};
 
@@ -40,6 +40,23 @@ impl FilmcraftApp {
         }
         self.ui.focused = crate::dock::PanelKind::Source;
         true
+    }
+
+    /// Space: play the Project selection in the Source monitor, otherwise the sequence. Going back
+    /// to the sequence stops a Source monitor left running so both playheads never sound at once.
+    pub fn toggle_space_playback(&mut self, params: &Value) -> Result<Value, String> {
+        let cued = self.cue_source_from_selection();
+        let audition = crate::menus::targets_source(self, params)
+            && (cued || !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser));
+        if audition {
+            self.toggle_source_play()?;
+            return Ok(json!({"playing": self.source_playback.clock.playing}));
+        }
+        if self.source_playback.clock.playing {
+            self.stop_source();
+        }
+        self.toggle_play(1.0);
+        Ok(json!({"playing": self.playback.playing}))
     }
 
     pub fn toggle_source_play(&mut self) -> Result<(), String> {

@@ -557,17 +557,7 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
             app.stop_source();
             return Ok(Value::Null);
         }
-        "playback.toggle" if targets_source(app, &params) => {
-            // Only a Project panel that owns the focus hands its selection to the Source monitor:
-            // the Source monitor's own clip, opened by a double-click elsewhere, stays as it is.
-            app.cue_source_from_selection();
-            app.toggle_source_play()?;
-            return Ok(json!({"playing": app.source_playback.clock.playing}));
-        }
-        "playback.toggle" => {
-            app.toggle_play(1.0);
-            return Ok(json!({"playing": app.playback.playing}));
-        }
+        "playback.toggle" => return app.toggle_space_playback(&params),
         // L / J: pressing again in the same direction doubles the speed, up to 8×
         "playback.forward" | "playback.reverse" if targets_source(app, &params) => {
             let (clock, dir) = (&app.source_playback.clock, if id == "playback.forward" { 1.0 } else { -1.0 });
