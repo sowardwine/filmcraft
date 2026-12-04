@@ -202,6 +202,23 @@ pub fn panel_command_id(p: PanelKind) -> String {
 }
 
 /// Explicit monitor parameters override keyboard focus.
+/// Space alone also follows the monitor in view: after a clip is opened (double-click) its view is
+/// the one on screen, so Space keeps auditioning it even when the pointer last touched the
+/// Timeline (#6013). Other transport keys keep [`targets_source`]: their panel focus is explicit.
+pub fn space_targets_source(app: &FilmcraftApp, params: &Value) -> bool {
+    match params.get("monitor").and_then(Value::as_str) {
+        Some("source") => true,
+        Some(_) => false,
+        None => {
+            use crate::dock::LayoutExt;
+            app.ui.mode != Mode::Export
+                && (app.ui.focused == PanelKind::Source
+                    || (matches!(app.ui.focused, PanelKind::Project | PanelKind::MediaBrowser) && !app.session.state.project_selection.is_empty())
+                    || (app.ui.monitor == crate::state::Monitor::Source && app.ui.dock.is_visible(PanelKind::Source)))
+        }
+    }
+}
+
 pub fn targets_source(app: &FilmcraftApp, params: &Value) -> bool {
     match params.get("monitor").and_then(Value::as_str) {
         Some("source") => true,

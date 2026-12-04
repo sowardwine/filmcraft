@@ -946,6 +946,18 @@ fn double_clicking_a_project_item_leaves_space_on_the_source_monitor() {
     d.ok("ui.click", json!({"x": at.x, "y": at.y}));
     d.frames(2);
     assert_eq!(d.app().ui.focused, PanelKind::Timeline);
+    // The monitors are separate panels here, so the Source is still the one in view: clicking the
+    // Timeline takes the focus and leaves Space on the Source, which this press stops (#6013).
+    d.ok("ui.key", json!({"key": "Space"}));
+    d.frames(2);
+    assert!(!d.app().source_playback.clock.playing, "the press stops the Source clip");
+    assert!(!d.app().playback.playing, "the Timeline stays stopped");
+
+    // Clicking the Program monitor is what hands Space back to the sequence.
+    let program = d.rects("panel.menu.Program").into_iter().find(|(i, _)| i == "panel.menu.Program").expect("the Program panel").1;
+    d.ok("ui.click", json!({"x": program.center().x, "y": program.center().y}));
+    d.frames(3);
+    assert_eq!(d.app().ui.focused, PanelKind::Program);
     d.ok("ui.key", json!({"key": "Space"}));
     d.frames(2);
     assert!(!d.app().source_playback.clock.playing, "the Source stops");
@@ -1068,6 +1080,26 @@ fn tabbed_monitors_follow_the_clip_that_was_opened() {
     d.frames(2);
     assert!(!d.app().source_playback.clock.playing, "the clip stops");
     assert!(d.app().playback.playing, "Space plays the Timeline");
+}
+
+/// #6013: the Source and Program tabbed together, a clip opened, and the pointer left on the
+/// Timeline — the panel the editor works in. Space plays what the view shows, not the sequence.
+#[test]
+fn space_plays_the_open_clip_from_the_timeline_focus() {
+    use filmcraft_ui_egui::dock::PanelKind;
+    let mut d = Driver::fast_demo();
+    merged_monitors(&mut d);
+    let a = d.app().session.active_sequence().unwrap().video_tracks[0].items[0].item;
+    d.exec("source.open", json!({"item": a}));
+    d.frames(3);
+    assert_eq!(tab_on_show(&d.app().ui.dock, PanelKind::Source), Some(PanelKind::Source), "the Source tab is on show");
+    // The editor keeps working in the Timeline; its focus must not claim Space back.
+    d.app().ui.focused = PanelKind::Timeline;
+    d.frames(2);
+    d.ok("ui.key", json!({"key": "Space"}));
+    d.frames(2);
+    assert!(d.app().source_playback.clock.playing, "Space plays the clip the view shows");
+    assert!(!d.app().playback.playing, "the sequence behind it stays stopped");
 }
 
 /// Two clicks a person makes apart, at a point.

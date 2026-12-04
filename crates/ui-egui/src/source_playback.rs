@@ -46,7 +46,7 @@ impl FilmcraftApp {
     /// to the sequence stops a Source monitor left running so both playheads never sound at once.
     pub fn toggle_space_playback(&mut self, params: &Value) -> Result<Value, String> {
         let cued = self.cue_source_from_selection();
-        let audition = crate::menus::targets_source(self, params)
+        let audition = crate::menus::space_targets_source(self, params)
             && (cued || !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser));
         if audition {
             // The picture follows the sound: Space switches which monitor is on screen, so the

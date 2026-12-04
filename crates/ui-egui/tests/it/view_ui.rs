@@ -903,6 +903,8 @@ fn space_plays_the_selected_project_item_in_the_source_monitor() {
     d.menu("playback.toggle");
     assert!(d.app().source_playback.clock.playing);
     d.app().ui.focused = PanelKind::Timeline;
+    // clicking the Timeline hands the view back to the Program monitor
+    d.app().ui.monitor = filmcraft_ui_egui::state::Monitor::Program;
     d.exec("project.select", json!({"items": []}));
     d.frames(2);
     d.menu("playback.toggle");
@@ -917,6 +919,18 @@ fn space_plays_the_selected_project_item_in_the_source_monitor() {
     d.menu("playback.toggle");
     assert!(d.app().playback.playing, "on the Timeline Space plays the sequence");
     assert_eq!(d.app().ui.monitor, filmcraft_ui_egui::state::Monitor::Program, "and the picture goes back to the Program monitor");
+
+    // The Source monitor on screen wins over the panel under the pointer: after double-clicking a
+    // clip its view stays up, so Space keeps auditioning it even though the pointer is on the
+    // Timeline.
+    d.app().ui.monitor = filmcraft_ui_egui::state::Monitor::Source;
+    d.app().ui.focused = PanelKind::Timeline;
+    d.frames(2);
+    d.menu("playback.toggle");
+    assert!(d.app().source_playback.clock.playing, "the Source monitor in view owns Space");
+    assert!(!d.app().playback.playing, "the sequence stays put");
+    d.menu("playback.toggle");
+    assert!(!d.app().source_playback.clock.playing);
     assert!(!d.app().source_playback.clock.playing);
     d.menu("playback.toggle");
 }

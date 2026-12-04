@@ -286,10 +286,13 @@ impl FilmcraftApp {
     /// Only a tab behind another in a docked group: not when Program is floating, closed, already
     /// in front, in a group the user collapsed (minimized, icon-only column or accordion), or in the
     /// Timeline's own group (fronting it would hide the Timeline).
-    fn raise_program_for_timeline(&mut self) {
+    /// Brings the Program monitor's tab to the front when the Timeline is clicked in a group that
+    /// hides it, and says whether it did: the monitor in view owns Space, so the transport follows
+    /// the tab this raises (#6013).
+    fn raise_program_for_timeline(&mut self) -> bool {
         let dock = &self.ui.dock;
         if dock.is_visible(PanelKind::Program) || tab_group(dock, PanelKind::Program).is_none_or(|group| group.contains(&PanelKind::Timeline)) {
-            return;
+            return false;
         }
         // Program's tab comes to the front without taking the focus from the Timeline.
         let focus = self.dock_focus;
@@ -297,6 +300,7 @@ impl FilmcraftApp {
             log::warn!("could not bring the Program monitor to the front: {error}");
         }
         self.dock_focus = focus;
+        true
     }
 
     fn apply_dock_all(&mut self, actions: Vec<Action<PanelKind>>) -> Result<(), String> {
@@ -492,15 +496,18 @@ impl FilmcraftApp {
         }
         if let Some(panel) = pressed.or(output.picked).or(focus_moved) {
             self.ui.focused = panel;
-            // the Timeline and the Program monitor hand the transport back to the Program; the
-            // Source takes it while a clip in it is what Space plays
+            // The monitor in view owns Space: clicking a monitor switches it, while the Timeline
+            // only takes the focus (raises the Program monitor when it is docked on its own).
+            // Clicking the Timeline must not claim the transport, or a Source clip left open in
+            // the same group loses Space to the sequence (#6013).
             match panel {
-                PanelKind::Program | PanelKind::Timeline => self.ui.monitor = crate::state::Monitor::Program,
+                PanelKind::Program => self.ui.monitor = crate::state::Monitor::Program,
                 PanelKind::Source => self.ui.monitor = crate::state::Monitor::Source,
                 _ => {}
             }
-            if panel == PanelKind::Timeline {
-                self.raise_program_for_timeline();
+            if panel == PanelKind::Timeline && self.raise_program_for_timeline() {
+                // The Program tab is what the view now shows, so it is what Space plays.
+                self.ui.monitor = crate::state::Monitor::Program;
             }
         }
         // The fallback delivers a drop once. Keep it until root input drains it, even if
