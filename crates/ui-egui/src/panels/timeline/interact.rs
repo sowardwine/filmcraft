@@ -1102,6 +1102,25 @@ fn drop_targets(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence, layou
                 TrackKind::Audio => s.audio,
             })
         });
+        // Alt over a clip: the drop replaces that clip's media and keeps its effects, keyframes,
+        // markers and the transitions around it (they hang off the clip's place, not its media).
+        let replace = mods
+            .alt
+            .then(|| match hit(seq, layout, p) {
+                Hit::Clip { clip, .. } => Some(clip),
+                _ => None,
+            })
+            .flatten();
+        if let Some(cid) = replace
+            && let Some((tid, it)) = seq.find_item(cid)
+            && let Some(landing) = layout.rows.iter().find(|r| r.track == tid)
+        {
+            let r = Rect::from_min_max(pos2(layout.x_of(it.start), landing.rect.min.y + 1.0), pos2(layout.x_of(it.end()), landing.rect.max.y - 1.0));
+            ui.painter().rect_filled(r, 3.0, app.tokens.accent.gamma_multiply(0.30));
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(2.0, app.tokens.accent), StrokeKind::Inside);
+            ui.painter().text(r.left_top() + vec2(4.0, -2.0), Align2::LEFT_BOTTOM, tl!("Replace"), Tokens::ui(10.0), app.tokens.accent);
+            app.auto.add("timeline.dropPreview.replace", r, "replace");
+        }
         let t = snap(app, seq, layout, rate.snap_nearest(layout.tick_at(p.x).max(Tick::ZERO)), &[], mods);
         let still = app.session.prefs.timeline.still_duration(rate);
         let is_still = app.session.project.item(item).and_then(|i| i.as_media()).is_some_and(|m| m.info.kind == filmcraft_media::MediaKind::Still);
@@ -1118,7 +1137,7 @@ fn drop_targets(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence, layou
         // #1887: a preview on every track the drop fills, not only the one under the pointer
         let range = source.map_or(filmcraft_time::TimeRange::new(Tick::ZERO, dur), |s| s.range);
         let lanes = app.session.placement_lanes(item, range, source.is_none_or(|s| s.video), source.is_none_or(|s| s.audio));
-        for (k, (band, id)) in drop_preview_bands(seq, layout, lanes, row.as_ref(), new_track).iter().enumerate() {
+        for (k, (band, id)) in drop_preview_bands(seq, layout, lanes, row.as_ref(), new_track).iter().enumerate().filter(|_| replace.is_none()) {
             let r = Rect::from_min_max(pos2(layout.x_of(t), band.min.y + 1.0), pos2(layout.x_of(t + dur), band.max.y - 1.0));
             ui.painter().rect_filled(r, 3.0, Color32::from_white_alpha(40));
             ui.painter().rect_stroke(r, 3.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Inside);
@@ -1137,27 +1156,34 @@ fn drop_targets(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence, layou
             (None, Some((TrackKind::Audio, _))) => Some((seq.video_tracks.get(seq.audio_tracks.len()).map_or(json!("new"), |t| json!(t.id.0)), json!("new"))),
             (None, None) => None,
         };
-        if ((ctx.input(|i| i.pointer.any_released()) || cross_released) || drop_released(&ctx))
-            && let Some((vt, at)) = target
-        {
-            // dragging one of several selected project items places them all, back to back, as one edit
-            let items = match source {
-                None => crate::panels::dragged_selection(app, item),
-                Some(_) => vec![item],
-            };
-            let mut params = json!({"track": vt, "audioTrack": at, "time": t.0, "insert": mods.command});
-            match items.as_slice() {
-                [one] => params["item"] = json!(one.0),
-                many => params["items"] = json!(many.iter().map(|i| i.0).collect::<Vec<_>>()),
-            }
-            if let Some(source) = source {
-                params["sourceIn"] = json!(source.range.start.0);
-                params["duration"] = json!(source.range.duration.0);
-                params["video"] = json!(source.video);
-                params["audio"] = json!(source.audio);
-            }
-            if let Err(e) = crate::panels::clip_mismatch::execute(app, "timeline.place", params) {
-                app.ui.status = e;
+        if (ctx.input(|i| i.pointer.any_released()) || cross_released || drop_released(&ctx)) && (replace.is_some() || target.is_some()) {
+            if let Some(cid) = replace {
+                // Replace With Clip ▸ From Bin: the clip keeps its place, duration, effects and
+                // keyframes; only its media changes (linked partners come along).
+                let params = json!({"clips": [cid.0], "item": item.0});
+                if let Err(e) = app.session.execute("clip.replaceFromBin", params) {
+                    app.ui.status = e.to_string();
+                }
+            } else if let Some((vt, at)) = target {
+                // dragging one of several selected project items places them all, back to back, as one edit
+                let items = match source {
+                    None => crate::panels::dragged_selection(app, item),
+                    Some(_) => vec![item],
+                };
+                let mut params = json!({"track": vt, "audioTrack": at, "time": t.0, "insert": mods.command});
+                match items.as_slice() {
+                    [one] => params["item"] = json!(one.0),
+                    many => params["items"] = json!(many.iter().map(|i| i.0).collect::<Vec<_>>()),
+                }
+                if let Some(source) = source {
+                    params["sourceIn"] = json!(source.range.start.0);
+                    params["duration"] = json!(source.range.duration.0);
+                    params["video"] = json!(source.video);
+                    params["audio"] = json!(source.audio);
+                }
+                if let Err(e) = crate::panels::clip_mismatch::execute(app, "timeline.place", params) {
+                    app.ui.status = e;
+                }
             }
             crate::panels::clear_drag(ui);
         }
