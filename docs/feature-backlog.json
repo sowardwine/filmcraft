@@ -26,7 +26,7 @@
       "impact": "每个参数、每次调数值都卡一次",
       "commits": [],
       "note": "NumberField 的 select_on_focus 默认 false（craft-libs crates/ui-widgets/src/text/number.rs:471，TextField 默认 true）",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "A2",

@@ -27,12 +27,6 @@
 | `B6` | 字体中文 + 收藏 + 按界面语言候选 | `adcbe74e3` | 字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去 |
 | `C13` | 新建文字的动效预设 | — | 两版代码都没有独立预设；要指认是哪个面板 |
 
-## A 档 · 每天都在碰（1）
-
-| id | 项 | 提交 | 备注 |
-|---|---|---|---|
-| `A1` | 数字输入框点击自动全选 | — | NumberField 的 select_on_focus 默认 false（craft-libs crates/ui-widgets/src/text/number.rs:471，TextField 默认 true） |
-
 ## C 档 · 偶尔用（2）
 
 | id | 项 | 提交 | 备注 |
@@ -49,8 +43,9 @@
 | `D23` | 字幕样式条折叠 | — | 两版折叠都会让整条 22 个控件不渲染，已回退 |
 | `D24` | 清 lint 债 3 处 | — | commands.rs 认知复杂度、raw_settings.rs 两处 |
 
-## ✅ 已完成（8）
+## ✅ 已完成（9）
 
+- ~~`A1` 数字输入框点击自动全选~~ — 
 - ~~`X1` 字幕样式条：阴影 + 位置偏移~~ — 8f29a1acc
 - ~~`X2` 复制效果参数 → 批量粘贴（edit.pasteEffects）~~ — 5713bae8f
 - ~~`X3` 空格播放跟随监视器（4 个提交重写）~~ — ebc417b94 a4bcbc451 f17f19c7c 789024bcd
