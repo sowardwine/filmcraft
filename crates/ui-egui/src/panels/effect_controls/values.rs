@@ -79,6 +79,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, target: &ParamTarg
                 .look(FieldLook::Inline)
                 .fit(NumberFit::Value)
                 .automation_key(key)
+                .select_on_focus()
                 .show(ui)
                 .edit
                 .events;
@@ -93,6 +94,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, target: &ParamTarg
                 .look(FieldLook::Inline)
                 .fit(NumberFit::Value)
                 .automation_key(key)
+                .select_on_focus()
                 .show(ui)
                 .edit
                 .events;
@@ -108,6 +110,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, target: &ParamTarg
                         .look(FieldLook::Inline)
                         .fit(NumberFit::Value)
                         .automation_key(format!("{key}.{axis}"))
+                        .select_on_focus()
                         .show(ui)
                         .edit
                         .events;
