@@ -1,6 +1,5 @@
 {
   "pinned": [
-    "C11",
     "C16",
     "A2",
     "A3",
@@ -142,7 +141,7 @@
         "0cb1eac4a"
       ],
       "note": "",
-      "status": "todo",
+      "status": "done",
       "conflicts": 1
     },
     {
