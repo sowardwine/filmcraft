@@ -1,7 +1,6 @@
 {
   "pinned": [
     "G1",
-    "C16",
     "A2",
     "A3",
     "A4",
@@ -206,8 +205,8 @@
       "commits": [
         "2ea2482c7"
       ],
-      "note": "上游 theme.rs 被 appearance.rs 取代；需映射，不是原样拉回",
-      "status": "todo",
+      "note": "上游 appearance.rs 已用 craft_theme::builtins() + RootEnv（root_env）重做整套表面解析；实机截图 dock 面板与应用面板同底色，无「灰卡片套盒子」",
+      "status": "covered",
       "conflicts": 2
     },
     {

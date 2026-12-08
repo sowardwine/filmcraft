@@ -5,12 +5,11 @@
 - 置顶：`python3 scripts/backlog.py pin A1 A2`（按你给的顺序排）
 - 取消置顶：`unpin A1`；做完：`done A1`；重开：`reopen A1`
 
-## 📌 置顶（16）
+## 📌 置顶（15）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
 | `G1` | 拖入时间线的片段无法自由移动（用户报，未复现） | — | 2026-12-08 18:44 用户报。demo 与宁德储能工程共 4 组拖拽实测均能移动（231.77s→243.67s 等），需用户给一条复现条件：哪条轨、是否刚从项目面板拖入、拖动时有没有状态栏报错 |
-| `C16` | 主题把 craft 表面钉到应用调色板 | `2ea2482c7` | 上游 theme.rs 被 appearance.rs 取代；需映射，不是原样拉回 |
 | `A2` | 字幕查找上下 + 替换 | `b2af47c92` `799e7d6c3` | 上游 text/captions.rs 已有搜索过滤；缺上一个/下一个（799e7d6c3 冲突1）与替换（b2af47c92 冲突6） |
 | `A3` | 点时间线字幕块 → 字幕列表滚到它 | `93f1a81cd` | panels/text/captions.rs 的 List::reveal 没接 |
 | `A4` | Alt+滚轮统一缩放 | — | 指针在时间轴内且按 Alt 只做缩放，不看下面有没有 clip |
@@ -26,11 +25,12 @@
 | `B6` | 字体中文 + 收藏 + 按界面语言候选 | `adcbe74e3` | 字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去 |
 | `C13` | 新建文字的动效预设 | — | 两版代码都没有独立预设；要指认是哪个面板 |
 
-## C 档 · 偶尔用（3）
+## C 档 · 偶尔用（4）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
 | `C15` | 吸管经系统放大镜全屏取样 | `58e6c2e06` | 上游已自带：crates/platform/src/screen_sampler.rs（系统放大镜取样） |
+| `C16` | 主题把 craft 表面钉到应用调色板 | `2ea2482c7` | 上游 appearance.rs 已用 craft_theme::builtins() + RootEnv（root_env）重做整套表面解析；实机截图 dock 面板与应用面板同底色，无「灰卡片套盒子」 |
 | `C17` | 窗口菜单移到另一显示器 | `6c0d3453c` | 用户 2026-12-08 判定上游/系统已具备，不做（上游 menus.rs 里没有 Move to Display 命令，实现是我们 6c0d3453c 加的；按用户决定不再移植） |
 | `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd |
 
