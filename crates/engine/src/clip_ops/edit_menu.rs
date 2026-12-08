@@ -254,6 +254,21 @@ pub(super) fn paste_attributes(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"clips": n}))
 }
 
+/// Paste Effects: the effect stack and its parameter values from the copied clip, and nothing else — Motion, Opacity,
+/// Time Remapping and the audio attributes stay as the target has them. Like Paste Attributes, it takes every selected
+/// clip and reads the picture source for picture clips and the sound source for sound clips, so a video effect never
+/// lands on a sound-only clip.
+pub(super) fn paste_effects(s: &mut Session, p: &Value) -> Result<Value> {
+    let mut only = p.clone();
+    if let Some(o) = only.as_object_mut() {
+        for key in ["motion", "opacity", "timeRemapping", "volume", "channelVolume", "panner"] {
+            o.insert(key.to_owned(), json!(false));
+        }
+        o.insert("effects".to_owned(), json!(true));
+    }
+    paste_attributes(s, &only)
+}
+
 pub(super) fn remove_attributes(s: &mut Session, p: &Value) -> Result<Value> {
     let sel = attr_sel(p);
     let targets = with_links(s, &clips_p(s, p));

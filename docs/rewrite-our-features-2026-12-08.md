@@ -72,6 +72,11 @@
   - 试了两版（`craft::ui::controls::disclosure::Disclosure`、`egui::selectable_label` 自管状态），都在 9877 上复现同一条：一旦把描边/阴影/偏移包进可折叠组，**整个样式条一个控件都不染**（`text.captions.style.*` 从 22 个变 0 个），日志无 panic，`catch_unwind` 吞了 UI pass。
   - 结论：折叠本身能写，但要先弄清新组件在 `Stack::footer` + `Bar` 里的失败模式；单独作为一项排，不再和控件恢复混在一个改动里。
   - 当前样式条仍是一行平铺（字体/字重/字号/色/背景/描边/阴影/偏移/对齐/锚点），已提交 `8f29a1acc`。
+- [x] **P1-a 复制效果参数 → 批量粘贴（按轨道类型过滤）**（2026-12-08 16:40）
+  - 上游本来就有 `edit.pasteAttributes`（Edit 菜单、右键菜单、`Cmd+Alt+V`），实测已能多选批量、且按目标轨道类型取源（视频 clip 拿视频源、音频 clip 拿音频源，视频效果不会落到纯音频 clip）。
+  - 缺的是「只贴效果、不弹对话框」这个动作，所以新增 `edit.pasteEffects`（**Paste Effects / 粘贴效果**）：复制源的**效果栈与参数值**，Motion / Opacity / Time Remapping / 音量等属性一律不动，一次贴到所有选中 clip。
+  - 注册进 Edit 菜单与剪辑右键菜单（紧跟 Paste Attributes），`attr_sel` 复用 `{"effects":true, 其余 false}` 的既有语义，轨道类型过滤走 `paste_attributes` 原有的 `TrackKind` 分派。
+  - 测试：`clip_ops_tests::paste_effects_takes_the_stack_and_skips_sound_clips`（blurriness 12 过去、Motion rotation 留 0、音频 clip 完全不变）、菜单顺序断言同步更新。
 - [ ] **P0-b 字幕查找上下 + 替换**
 - [ ] **P0-c 遮罩框选（box 工具）**
 - [ ] **P0-d 字幕列表滚动到点击块**

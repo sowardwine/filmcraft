@@ -227,6 +227,7 @@ pub(crate) const CLIP_MENU: &[&[(&str, &str)]] = &[
         ("Cut", "edit.cut"),
         ("Copy", "edit.copy"),
         ("Paste Attributes…", "edit.pasteAttributes"),
+        ("Paste Effects", "edit.pasteEffects"),
         ("Remove Attributes…", "edit.removeAttributes"),
         ("Clear", "edit.clear"),
         ("Ripple Delete", "edit.rippleDelete"),

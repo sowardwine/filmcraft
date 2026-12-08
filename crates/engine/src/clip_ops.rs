@@ -68,7 +68,9 @@ use audio_options::{breakout_to_mono, extract_audio};
 pub use common::{SourceView, source_view};
 pub(crate) use common::{collapse_history, collect_ids};
 pub use edit_menu::is_attribute_effect;
-use edit_menu::{apply_label, consolidate_duplicates, paste_attributes, remove_attributes, remove_unused, select_all_matching, select_label_group};
+use edit_menu::{
+    apply_label, consolidate_duplicates, paste_attributes, paste_effects, remove_attributes, remove_unused, select_all_matching, select_label_group,
+};
 use enabled::{
     can_label, can_make_subclip, can_paste_attributes, can_replace_from_bin, can_replace_from_source, has_audio_items, has_audio_target, has_clip_items,
     has_extractable, has_media_selection, has_project_items, has_subclip,
@@ -116,6 +118,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             can_paste_attributes,
             paste_attributes,
         ),
+        spec("edit.pasteEffects", "Paste Effects", &["Edit"], None, r#"{"clips":[id]?,"scaleTimes":bool=true}"#, can_paste_attributes, paste_effects),
         spec(
             "edit.removeAttributes",
             "Remove Attributes…",
@@ -313,7 +316,7 @@ pub(crate) fn apply_layout(v: &mut Vec<CommandSpec>) {
         (At::After("file.newBin"), vec!["file.newBinFromSelection", "file.newOfflineFile"]),
         (At::Before("file.save"), vec!["file.closeProject"]),
         (At::After("file.saveCopy"), vec!["file.saveAll"]),
-        (At::After("edit.pasteInsert"), vec!["edit.pasteAttributes", "edit.removeAttributes"]),
+        (At::After("edit.pasteInsert"), vec!["edit.pasteAttributes", "edit.pasteEffects", "edit.removeAttributes"]),
         (At::After("edit.selectAll"), vec!["edit.selectAllMatching"]),
         (At::After("edit.duplicate"), edit_tail),
         (

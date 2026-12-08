@@ -518,10 +518,9 @@ fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
 fn offset_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
     let st = &tr.style;
     let track = tr.id.0;
-    for (label, key, param, value) in [
-        (tl!("X offset"), "text.captions.style.offsetX", "offsetX", st.offset_x),
-        (tl!("Y offset"), "text.captions.style.offsetY", "offsetY", st.offset_y),
-    ] {
+    for (label, key, param, value) in
+        [(tl!("X offset"), "text.captions.style.offsetX", "offsetX", st.offset_x), (tl!("Y offset"), "text.captions.style.offsetY", "offsetY", st.offset_y)]
+    {
         let percent = f64::from(value) * 100.0;
         let field = craft::ui::text::NumberField::new(label.clone(), Bind::given(Some(percent)))
             .range(-100.0..=100.0)

@@ -48,7 +48,8 @@ fn menus_and_shortcuts_follow_premiere() {
     assert_eq!(&label[1..], Label::ALL.iter().map(|l| l.name()).collect::<Vec<_>>().as_slice());
     assert!(crate::commands::find("edit.label").unwrap().menu.is_empty(), "the parameterised label command is for agents only");
     assert_eq!(pos("edit.pasteAttributes"), pos("edit.pasteInsert") + 1);
-    assert_eq!(pos("edit.removeAttributes"), pos("edit.pasteAttributes") + 1);
+    assert_eq!(pos("edit.pasteEffects"), pos("edit.pasteAttributes") + 1);
+    assert_eq!(pos("edit.removeAttributes"), pos("edit.pasteEffects") + 1);
     assert_eq!(pos("edit.selectAllMatching"), pos("edit.selectAll") + 1);
     assert!(pos("edit.removeUnused") > pos("edit.label.yellow") && pos("edit.consolidateDuplicates") == pos("edit.removeUnused") + 1);
     assert_eq!(pos("file.newSequenceFromClip"), pos("file.newSequence") + 1);
@@ -1516,4 +1517,25 @@ fn an_effect_applied_to_a_selection_lands_on_every_clip_and_undoes_at_once() {
     s.execute("edit.undo", json!({})).expect("ok");
     assert!(clip(&s, a.id.0).effect("gaussian_blur").is_none(), "one undo takes it off both");
     assert!(clip(&s, b.id.0).effect("gaussian_blur").is_none());
+}
+
+/// Paste Effects copies the effect stack and its values and nothing else, and a picture clip's stack never lands on a
+/// sound clip: the batch skips that clip instead of giving it a video effect.
+#[test]
+fn paste_effects_takes_the_stack_and_skips_sound_clips() {
+    let mut s = demo();
+    let a = v1(&s)[0].clone();
+    let b = v1(&s)[1].clone();
+    s.execute("effects.apply", json!({"clip": a.id.0, "effect": "Gaussian Blur"})).unwrap();
+    s.execute("effects.setParam", json!({"clip": a.id.0, "effect": "gaussian_blur", "param": "blurriness", "value": 12.0})).unwrap();
+    s.execute("effects.setParam", json!({"clip": a.id.0, "effect": "motion", "param": "rotation", "value": 30.0})).unwrap();
+    let audio = s.active_sequence().unwrap().audio_tracks[0].items[0].id;
+    let audio_before = clip(&s, audio.0);
+    select(&mut s, &[a.id.0]);
+    s.execute("edit.copy", json!({})).unwrap();
+    s.execute("edit.pasteEffects", json!({"clips": [b.id.0, audio.0]})).unwrap();
+    let got = clip(&s, b.id.0);
+    assert_eq!(f64_param(&got, "gaussian_blur", "blurriness"), 12.0, "the effect's value comes across");
+    assert_eq!(f64_param(&got, "motion", "rotation"), 0.0, "Motion stays the target's");
+    assert_eq!(clip(&s, audio.0), audio_before, "a picture clip's stack never lands on the sound clip");
 }
