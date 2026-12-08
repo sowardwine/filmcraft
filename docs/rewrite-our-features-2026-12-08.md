@@ -56,6 +56,14 @@
 | `8db03c57b` | 拖入因设置关闭而跳过询问时给提示 | 0% |
 | `3b1ef52dc` | mpeg2v clippy 改写（上游已另有写法） | 0%（无关紧要） |
 
+## 合并遗留的 lint 债（2026-12-08 16:45 实测）
+
+`cargo clippy -p filmcraft-engine --all-targets -- -D warnings` 在合并分支上就有三处失败，与本轮改动无关：
+- `crates/engine/src/commands.rs:1966` 认知复杂度 32/30
+- `crates/engine/src/raw_settings.rs:138` `if` 可折叠进外层 `match`
+- `crates/engine/src/raw_settings.rs:184` 布尔表达式可简化
+这三条要在 `cargo xtask ci` 放行前清掉。
+
 ## 亟待解决（用户 2026-12-08 16:31 点名）
 
 1. **参数面板文字不是纯白**：新版本的数字输入框/参数标签用的是次级灰（`Ink::Muted` 一类），在深色面板上看着发灰、不干净。要求参数文字用纯白（`#FFFFFF` 或主题里等同 `text.primary` 的 ink），只有提示/单位这类辅助信息才允许降级。
