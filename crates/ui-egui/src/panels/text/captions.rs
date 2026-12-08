@@ -402,6 +402,8 @@ fn style_strip(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &S
             }
         }
         outline_controls(ui, tr, actions);
+        shadow_controls(ui, tr, actions);
+        offset_controls(ui, tr, actions);
         // Production's strip: a caption before each group, its segments by their letters, the full word as each
         // segment's hover text and description.
         let aligns = [
@@ -439,6 +441,104 @@ fn style_strip(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &S
             }
         }
     });
+}
+
+/// A caption's shadow: a switch, its offset in pixels on both axes, its softness and its colour. Off writes a zero
+/// softness and leaves the offsets alone, so turning it back on restores the last look.
+fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
+    const DEFAULT_DISTANCE: f32 = 4.0;
+    const DEFAULT_SOFTNESS: f32 = 6.0;
+    let st = &tr.style;
+    let track = tr.id.0;
+    let on = craft::ui::choice::Checkbox::new(Bind::given(st.shadow)).label(tl!("Shadow")).automation_key("text.captions.style.shadow").show(ui);
+    for event in &on.events {
+        if let EditEvent::Commit { after, .. } | EditEvent::Set { after, .. } = event {
+            let mut params = json!({"track": track, "shadow": after});
+            if *after && st.shadow_softness <= 0.0 {
+                if let Some(o) = params.as_object_mut() {
+                    o.insert("shadowSoftness".into(), json!(DEFAULT_SOFTNESS));
+                }
+            }
+            actions.push(("captions.setStyle".into(), params));
+        }
+    }
+    for (label, key, value, angle) in [
+        (tl!("Shadow X"), "text.captions.style.shadowX", st.shadow_offset_x, false),
+        (tl!("Shadow Y"), "text.captions.style.shadowY", st.shadow_offset_y, true),
+    ] {
+        let field = craft::ui::text::NumberField::new(label.clone(), Bind::given(Some(f64::from(value))))
+            .range(-80.0..=80.0)
+            .scrub_step(0.5)
+            .fixed_decimals(1)
+            .unit("px")
+            .enabled(st.shadow)
+            .automation_key(key)
+            .show(ui);
+        for event in &field.events {
+            if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
+                && after.is_finite()
+                && (*after - f64::from(value)).abs() > f64::EPSILON
+            {
+                let params = if angle { json!({"track": track, "shadowOffsetY": after}) } else { json!({"track": track, "shadowOffsetX": after}) };
+                actions.push(("captions.setStyle".into(), params));
+            }
+        }
+    }
+    let soft = craft::ui::text::NumberField::new(tl!("Shadow softness"), Bind::given(Some(f64::from(st.shadow_softness))))
+        .range(0.0..=60.0)
+        .scrub_step(0.5)
+        .fixed_decimals(1)
+        .unit("px")
+        .enabled(st.shadow)
+        .automation_key("text.captions.style.shadowSoftness")
+        .show(ui);
+    for event in &soft.events {
+        if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
+            && after.is_finite()
+        {
+            actions.push(("captions.setStyle".into(), json!({"track": track, "shadowSoftness": after})));
+        }
+    }
+    let [r, g, b, a] = st.shadow_color;
+    let color = craft::theme::Srgba::rgb(f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0);
+    let picked = craft::color_ui::ui::ColorPopover::new(tl!("Shadow colour"), Bind::given(craft::color_ui::ui::PickedColor::rgb(color)))
+        .automation_key("text.captions.style.shadowColor")
+        .picker(|picker| picker.automation_key("text.captions.style.shadowColor.picker"))
+        .show(ui);
+    for event in &picked.events {
+        if let EditEvent::Commit { after, .. } | EditEvent::Set { after, .. } = event {
+            let [r, g, b, _] = after.color.to_rgba().0;
+            actions.push(("captions.setStyle".into(), json!({"track": track, "shadowColor": [r, g, b, a]})));
+        }
+    }
+}
+
+/// A caption nudged from its aligned spot, in percent of the frame: X and Y, so a subtitle can sit clear of a face or
+/// a burned-in graphic without changing its alignment.
+fn offset_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
+    let st = &tr.style;
+    let track = tr.id.0;
+    for (label, key, param, value) in [
+        (tl!("X offset"), "text.captions.style.offsetX", "offsetX", st.offset_x),
+        (tl!("Y offset"), "text.captions.style.offsetY", "offsetY", st.offset_y),
+    ] {
+        let percent = f64::from(value) * 100.0;
+        let field = craft::ui::text::NumberField::new(label.clone(), Bind::given(Some(percent)))
+            .range(-100.0..=100.0)
+            .scrub_step(0.5)
+            .fixed_decimals(1)
+            .unit("%")
+            .automation_key(key)
+            .show(ui);
+        for event in &field.events {
+            if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
+                && after.is_finite()
+                && (*after - percent).abs() > f64::EPSILON
+            {
+                actions.push(("captions.setStyle".into(), json!({"track": track, param: after / 100.0})));
+            }
+        }
+    }
 }
 
 /// The track's subtitle outline (#5479): a switch, its width and its colour. Off is an outline of 0; turning it on
