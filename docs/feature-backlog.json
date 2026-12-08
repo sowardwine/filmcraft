@@ -1,7 +1,6 @@
 {
   "pinned": [
     "C11",
-    "C17",
     "C16",
     "A2",
     "A3",
@@ -210,8 +209,8 @@
       "commits": [
         "6c0d3453c"
       ],
-      "note": "",
-      "status": "todo",
+      "note": "用户 2026-12-08 判定上游/系统已具备，不做（上游 menus.rs 里没有 Move to Display 命令，实现是我们 6c0d3453c 加的；按用户决定不再移植）",
+      "status": "covered",
       "conflicts": 2
     },
     {
