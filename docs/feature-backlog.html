@@ -31,7 +31,8 @@ h2{font-size:13px;letter-spacing:.12em;color:var(--dim);margin:22px 0 8px;font-w
 <h1>FilmCraft 重写待办</h1>
 <div class="sub">点 <b>置顶</b> 把它排到最上面；置顶区可以直接拖拽排序；点 <b>做完</b> 沉底。改完点「复制 JSON」粘给我，或「下载」覆盖 <code>docs/feature-backlog.json</code>。</div>
 <div class="bar">
-  <button class="primary" onclick="copyJSON()">复制 JSON</button>
+  <button class="primary" onclick="addItem()">＋ 新增一条</button>
+  <button onclick="copyJSON()">复制 JSON</button>
   <button onclick="downloadJSON()">下载 JSON</button>
   <button onclick="reset()">还原成文件里的状态</button>
   <span style="color:var(--dim);font-size:12px;align-self:center" id="count"></span>
@@ -51,6 +52,36 @@ function byId(id){ return state.items.find(i=>i.id===id); }
 function pin(id){ state.pinned = [id].concat(state.pinned.filter(x=>x!==id)); save(); render(); }
 function unpin(id){ state.pinned = state.pinned.filter(x=>x!==id); save(); render(); }
 function done(id){ const i=byId(id); i.status = i.status==="done"?"todo":"done"; if(i.status==="done") unpin(id); save(); render(); }
+
+function nextId(){
+  const used = new Set(state.items.map(i=>i.id));
+  let n = 1; while(used.has("U"+n)) n++;
+  return "U"+n;
+}
+function addItem(){
+  const title = prompt("要记的问题 / 功能（一句话）：");
+  if(!title) return;
+  const note = prompt("补充说明（可留空）：", "") || "";
+  const id = nextId();
+  state.items.push({id, tier:"A", title:title.trim(), impact:"", commits:[], note:note.trim(), status:"todo"});
+  state.pinned = [id].concat(state.pinned);
+  save(); render(); toast("已新增并置顶："+id);
+}
+function editItem(id){
+  const i = byId(id); if(!i) return;
+  const title = prompt("标题：", i.title); if(title===null) return;
+  const note = prompt("备注：", i.note || ""); if(note===null) return;
+  i.title = title.trim() || i.title;
+  i.note = note.trim();
+  save(); render();
+}
+function delItem(id){
+  const i = byId(id); if(!i) return;
+  if(!confirm("删除 "+id+" 「"+i.title+"」？")) return;
+  state.items = state.items.filter(x=>x.id!==id);
+  state.pinned = state.pinned.filter(x=>x!==id);
+  save(); render(); toast("已删除 "+id);
+}
 
 function makeRow(item, pinned){
   const el = document.createElement("div");
@@ -87,6 +118,14 @@ function makeRow(item, pinned){
   d.textContent = item.status==="done" ? "重开" : "做完";
   d.onclick = ()=> done(item.id);
   act.appendChild(d);
+  const e = document.createElement("button");
+  e.textContent = "改";
+  e.onclick = ()=> editItem(item.id);
+  act.appendChild(e);
+  const x = document.createElement("button");
+  x.textContent = "删";
+  x.onclick = ()=> delItem(item.id);
+  act.appendChild(x);
   el.append(grab,id,t,act);
   return el;
 }
