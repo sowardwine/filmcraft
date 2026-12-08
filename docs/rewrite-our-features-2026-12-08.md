@@ -62,6 +62,10 @@
   - `crates/ui-egui/src/panels/text/captions.rs` 新增 `shadow_controls`（开关/阴影 X/Y/柔化/颜色）、`offset_controls`（X/Y 偏移 %）、`group`（折叠组）。
   - 默认只露一行（字体/字重/字号/颜色/背景/对齐/锚点）；描边、阴影、位置偏移各自折叠。
   - 验收证据：9877 实机新实例，demo 工程建字幕轨 `900011`、字幕 `900012`；`text.captions.style.{shadow,shadowX,shadowY,shadowSoftness,shadowColor,offsetX,offsetY}` 全部出现在元素表；帧 `1462052592000` 上红阴影 A/B 的像素差 bbox `(755,900,1173,993)` —— 阴影确实渲染（此前"无阴影"是拿 time=0 的空帧在比）。
+- [x] **P0-a 补充：折叠面板** —— *未做，已回退*（2026-12-08 16:30）
+  - 试了两版（`craft::ui::controls::disclosure::Disclosure`、`egui::selectable_label` 自管状态），都在 9877 上复现同一条：一旦把描边/阴影/偏移包进可折叠组，**整个样式条一个控件都不染**（`text.captions.style.*` 从 22 个变 0 个），日志无 panic，`catch_unwind` 吞了 UI pass。
+  - 结论：折叠本身能写，但要先弄清新组件在 `Stack::footer` + `Bar` 里的失败模式；单独作为一项排，不再和控件恢复混在一个改动里。
+  - 当前样式条仍是一行平铺（字体/字重/字号/色/背景/描边/阴影/偏移/对齐/锚点），已提交 `8f29a1acc`。
 - [ ] **P0-b 字幕查找上下 + 替换**
 - [ ] **P0-c 遮罩框选（box 工具）**
 - [ ] **P0-d 字幕列表滚动到点击块**
