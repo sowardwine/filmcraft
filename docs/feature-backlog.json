@@ -1,6 +1,5 @@
 {
   "pinned": [
-    "C18",
     "C11",
     "C17",
     "C16",
@@ -223,8 +222,8 @@
       "commits": [
         "31045ed9b"
       ],
-      "note": "先核实：上游 main.rs 已改用 rfd 且注释提到 macOS 不走事件循环",
-      "status": "todo",
+      "note": "新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd",
+      "status": "covered",
       "conflicts": 1
     },
     {

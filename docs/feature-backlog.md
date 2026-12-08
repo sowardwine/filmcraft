@@ -5,11 +5,10 @@
 - 置顶：`python3 scripts/backlog.py pin A1 A2`（按你给的顺序排）
 - 取消置顶：`unpin A1`；做完：`done A1`；重开：`reopen A1`
 
-## 📌 置顶（18）
+## 📌 置顶（17）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
-| `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 先核实：上游 main.rs 已改用 rfd 且注释提到 macOS 不走事件循环 |
 | `C11` | 文本模板：广播数据图形 + 八个模板 | `7078cd9dc` `0cb1eac4a` |  |
 | `C17` | 窗口菜单移到另一显示器 | `6c0d3453c` |  |
 | `C16` | 主题把 craft 表面钉到应用调色板 | `2ea2482c7` | 上游 theme.rs 被 appearance.rs 取代；需映射，不是原样拉回 |
@@ -34,11 +33,12 @@
 |---|---|---|---|
 | `A1` | 数字输入框点击自动全选 | — | NumberField 的 select_on_focus 默认 false（craft-libs crates/ui-widgets/src/text/number.rs:471，TextField 默认 true） |
 
-## C 档 · 偶尔用（1）
+## C 档 · 偶尔用（2）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
 | `C15` | 吸管经系统放大镜全屏取样 | `58e6c2e06` | 上游已自带：crates/platform/src/screen_sampler.rs（系统放大镜取样） |
+| `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd |
 
 ## D 档 · 待改（4）
 
