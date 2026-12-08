@@ -76,6 +76,9 @@
 **根因（2026-12-08 16:55 查证）**：字体整块换了来源。旧版文字面板用 `filmcraft_text::families()`（我们自己的枚举，含系统中文与收藏），合并后全部改成 `craft::font_catalog::Catalog::global()` + `craft::font_manager::picker::FontPicker`（`panels/text/captions.rs:21`、`panels/graphics/properties.rs:644`、`graphics_templates.rs:381`）。`Catalog::global()` 只按 `FontEnv::from_process()` 与字体服务扫描，我们原来的中文表与收藏存储没有喂进去，所以中文不出现、收藏不回显、也没有按界面语言排序的候选。修复方向：把 `filmcraft_text` 的字体表注册进 Catalog（或让 FontPicker 多一个来源清单），再补 locale 排序与收藏持久化。
 另外「动效预设」两版代码里都没有独立的文字动效预设（`git grep motionPreset/textPreset` 在 `backup/pre-merge-2026-12-08` 与当前 HEAD 都为空）；新版文字面板里的 preset 是**字幕样式预设**（`captions.rs` 出现 30 次），不是入场/出场动画。这一条需要用户指明是哪个面板的哪套预设，再决定是补功能还是修入口。
 11. **时间轴缩放统一到 Alt+滚轮，禁止再按「指针下有没有 clip」分流**（2026-12-08 16:52 用户令）：Alt+滚轮在时间轴任何位置都只做缩放，不要因为指针压在片段上就改成上下滚动或别的动作；判定只看「指针在时间轴面板内 + Alt 按下」，不看下面有没有 clip。
+12. **图片素材拖到时间线后无法拖长**（2026-12-08 16:52 用户报）：静帧 clip 只有默认时长，拖右边缘不再延伸。
+    已查：引擎层没有卡住它 —— `crates/engine/src/lib.rs:1557 media_duration()` 对 `MediaKind::Still` 与 `Synthetic` 返回 `None`（无上限），导入时按 `still` 默认时长落在时间线（`crates/engine/src/clip_ops/file.rs:81-82`）；`ui-egui` 里已没有自己的 trim 限幅（旧的 `panels/timeline/interact.rs` 在合并中消失），所以限制在新 craft 时间轴组件里。
+    待查：组件是否用 `item.info.duration`（静帧的默认 5 s）当 trim 上限，而不是问 `media_duration` 要 `None` 的语义。
 3. **建议把这些参数控件并进「属性」面板**，而不是平铺在字幕面板底部——同一个对象的参数集中在一处，面板本身只留列表与操作。
 
 ## 进度
