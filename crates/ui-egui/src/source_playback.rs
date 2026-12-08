@@ -6,13 +6,15 @@ use filmcraft_engine::clip_ops::source_view;
 use filmcraft_project::{ItemId, ItemKind};
 use filmcraft_render::SourceProvider;
 use filmcraft_time::Tick;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::{AUDIO_RETRY_S, AUDIO_STALL_S, FilmcraftApp, Playback, shuttle};
 
 #[derive(Default)]
 pub struct SourcePlayback {
     pub clock: Playback,
+    /// Identifies a continuous run, including when the same source is stopped and restarted.
+    pub(crate) run_id: u64,
     item: Option<ItemId>,
     shown: Tick,
     range_start: Option<Tick>,
@@ -20,49 +22,6 @@ pub struct SourcePlayback {
 }
 
 impl FilmcraftApp {
-    /// Puts the Project panel's selection in the Source monitor, so Space on a freshly picked item
-    /// auditions that item. Returns whether the Source monitor has something to play: a bin, a
-    /// sequence that cannot be auditioned or an empty selection leaves the transport on the
-    /// Program. The focus follows the playback, which is what makes Space switch monitors without
-    /// a click (#6013).
-    pub fn cue_source_from_selection(&mut self) -> bool {
-        if !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser) {
-            return false;
-        }
-        let Some(item) = self.session.state.project_selection.first().copied() else {
-            return false;
-        };
-        if self.session.state.source_item != Some(item) && self.session.execute("source.open", json!({"item": item.0, "focus": false})).is_err() {
-            return false;
-        }
-        if self.playback.playing {
-            self.stop();
-        }
-        self.ui.focused = crate::dock::PanelKind::Source;
-        true
-    }
-
-    /// Space: play the Project selection in the Source monitor, otherwise the sequence. Going back
-    /// to the sequence stops a Source monitor left running so both playheads never sound at once.
-    pub fn toggle_space_playback(&mut self, params: &Value) -> Result<Value, String> {
-        let cued = self.cue_source_from_selection();
-        let audition = crate::menus::space_targets_source(self, params)
-            && (cued || !matches!(self.ui.focused, crate::dock::PanelKind::Project | crate::dock::PanelKind::MediaBrowser));
-        if audition {
-            // The picture follows the sound: Space switches which monitor is on screen, so the
-            // item auditioned is the one the viewer can see.
-            self.ui.monitor = crate::state::Monitor::Source;
-            self.toggle_source_play()?;
-            return Ok(json!({"playing": self.source_playback.clock.playing}));
-        }
-        self.ui.monitor = crate::state::Monitor::Program;
-        if self.source_playback.clock.playing {
-            self.stop_source();
-        }
-        self.toggle_play(1.0);
-        Ok(json!({"playing": self.playback.playing}))
-    }
-
     pub fn toggle_source_play(&mut self) -> Result<(), String> {
         if self.source_playback.clock.playing {
             self.stop_source();
@@ -141,6 +100,7 @@ impl FilmcraftApp {
         self.session.execute("source.setPlayhead", json!({"time": time.0})).map_err(|e| e.to_string())?;
         let time = self.session.state.source_playhead;
         self.source_playback.range_start = start;
+        self.source_playback.run_id = self.source_playback.run_id.wrapping_add(1);
         self.source_playback.item = Some(item);
         self.source_playback.shown = time;
         self.source_playback.clock = Playback { playing: true, speed, anchor_time: -1.0, anchor_tick: time, looping, stop_at: stop, ..Default::default() };

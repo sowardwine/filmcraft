@@ -7,18 +7,46 @@ FilmCraft from an agent. Part 2 covers developing FilmCraft as an agent.
 
 ## 1. MCP server
 
-`filmcraft-cli mcp` serves MCP on stdio. It has two modes:
+`filmcraft-cli mcp` serves MCP on stdio. It has these modes:
 
 | Mode | Command | What it drives |
 |---|---|---|
-| Headless | `filmcraft-cli mcp --demo` or `--project p.fcproj` (neither = empty project) | an in-process engine session, no window |
-| Bridge | `filmcraft-cli mcp --bridge 127.0.0.1:9886` | the running desktop app started with `filmcraft --control 9886` |
+| Live | `filmcraft-cli mcp` (with the suite's `AI-MCP` flag) | the open FilmCraft window while ArtCraft Launcher › Settings › AI agents lets agents use FilmCraft; otherwise a session without a window |
+| Headless | `filmcraft-cli mcp --headless`, `--demo` or `--project p.fcproj` (or plain `mcp` without the `AI-MCP` flag) | an in-process engine session, no window |
+| Bridge (deprecated) | `filmcraft-cli mcp --bridge 127.0.0.1:9886` | the running desktop app started with `filmcraft --control 9886`; prints a deprecation line and goes away in the next release |
 
-Headless mode also takes `--data-dir DIR` (user presets). Any other option is rejected (exit 2):
-there are no folder-confinement flags such as `--automation-read-root`, so the server can read
-and write wherever the user can.
+`--data-dir DIR` names the data folder (user presets; in live mode also where the app publishes its
+connection and keeps Settings). Any other option is rejected (exit 2): there are no folder-confinement
+flags such as `--automation-read-root` yet, so the server can read and write wherever the user can.
 
-**Claude Code.** The repository's `.mcp.json` registers both servers (`filmcraft` = bridge,
+### Agents in the open window
+
+Adding FilmCraft to an MCP client is the ArtCraft Launcher's job: its Settings › AI agents ›
+*Let AI agents use Craft apps* writes one `ArtCraft` entry for every installed Craft app into the MCP
+clients it supports. FilmCraft writes no client configuration itself.
+
+- While the switch names FilmCraft, the open app serves its control channel on `127.0.0.1` for agents
+  (Settings › AI Integrations › Control Port; 0 picks a free port) with a token kept in its data folder
+  (`agent-token`), and publishes the port, its process id and the token file in
+  `agent-connection.json` beside it. When the switch turns off, the server stops and the file goes,
+  without a restart. `filmcraft --control` manages its own server for the whole run instead.
+- `filmcraft-cli mcp` reads that file on every tool call, so the app may start, quit or change port
+  while the MCP client stays connected. It signs in with the challenge handshake: the app first
+  proves it holds the token, and the token never crosses the wire.
+- While agents may use FilmCraft but it is closed, Settings › AI Integrations › When FilmCraft Is
+  Closed decides (`--when-closed launch|headless|error` overrides it): open FilmCraft and wait for it,
+  work without a window, or answer with an error that says to open it. A session that went headless
+  stays headless, so the project doesn't move under the agent.
+- `agent_folders` tells the agent where to put files for FilmCraft and where it saves:
+  Settings › AI Integrations' folders, else `Documents/ArtCraft/Agents/FilmCraft`. FilmCraft does not
+  hold agents to them yet (`"confined": false`); the folder lock is
+  [#4289](https://github.com/storytold/filmcraft/pull/4289).
+- Only the person changes Settings › AI Integrations: `prefs.set` and `prefs.reset` refuse the
+  `integrations` keys, `ui.set` refuses them in the Settings dialog's draft, and the dialog's OK
+  puts back values that control input (`ui.click`, `ui.type`, `ui.key`) changed, so an agent can't
+  widen its own folders.
+
+**Developing FilmCraft.** The repository's `.mcp.json` registers both servers (`filmcraft` = bridge,
 `filmcraft-headless` = demo). Both point at `target/release/filmcraft-cli`, so build it first:
 
 ```sh
@@ -53,6 +81,13 @@ For example, setting opacity `blend` to `"Screen"` returns
 is, to find it again. An explicit `time` keeps its place, outside the clip too, as in `effects.setParam`;
 only the playhead (when no `time` is given) is held to the clip's last tick. `effects.deleteKeyframe`
 returns `{"removed": true}` or `{"removed": false}` (no keyframe sat exactly at `mediaTime`).
+
+Use the optional `interp` argument to set interpolation when `effects.addKeyframe` adds a key,
+`effects.setParam` writes a new key, or `effects.toggleAnimation` seeds the first key. It accepts
+`linear`, `bezier`, `autoBezier`, `continuousBezier`, `hold`, `easeIn`, and `easeOut`, ignoring case.
+An unrecognized name uses linear. When `interp` is omitted, `effects.setParam` inherits the preceding
+key's interpolation if there is one, provided the new key was inserted without `keyframe: true`. Other
+new keys start as linear. Use `effects.setInterpolation` with `interpolation` to change an existing key.
 
 ### From an installed release
 
@@ -130,7 +165,7 @@ progress and stop it:
 - `file.exportMedia` with `wait: true`, an export job in `jobs.list` and each `export.queue.list`
   item carry `offlineMedia`: the offline items the export drew the placeholder for (see §2b), `[]`
   when none. The export itself still succeeds; deciding what to do about it is up to the caller.
-- Every job in `jobs.list`, and every encoding item of `export.queue.list`, carries `etaSeconds`: the
+- Every job in `jobs.list` carries `kind` (`export`, `quickExport`, `queue`, `preview`, `audioPreview`, or `other`). Every job and every encoding item of `export.queue.list` carries `etaSeconds`: the
   time left at the job's speed over the last 15 seconds, measured between the batches of frames it
   finishes and counting down in between, `null` until a second of progress has been measured (a
   loudness pass, a seek) and once it is done. The app shows it as `37% · 2:05 left` in the status
@@ -142,7 +177,7 @@ progress and stop it:
   deletes the partial output (the movie, or the frames and caption sidecar written so far, and no
   other export's files beside them) and sends no response, as the MCP cancellation utility asks.
 - Without `wait` the command returns `{job, path, poll: "jobs.list", cancel: "jobs.cancel"}` at
-  once: poll `jobs.list` for the job's `progress`, `etaSeconds`, `finished` and `result`, and stop it
+  once: poll `jobs.list` for the job's `kind`, `progress`, `etaSeconds`, `finished` and `result`, and stop it
   with `jobs.cancel` (`export.queue.list` lists the Export Queue only, not direct exports, #1544). Other exports (`file.exportFrame`, interchange formats, …) finish quickly and
   ignore the token.
 - An image sequence (PNG, TIFF, DPX, ... stills) never writes the path it is given: `a.png` becomes
@@ -176,21 +211,22 @@ progress and stop it:
 `filmcraft --control 9886` (or `FILMCRAFT_CONTROL_PORT=9886`) listens on `127.0.0.1` only. Send one
 JSON request per line and get one JSON reply per line. Set a fresh `FILMCRAFT_CONTROL_TOKEN` for the
 desktop session as above; the CLI / MCP bridge must inherit the same variable. Raw requests must
-include it as `token` on every line (replace the placeholders below). If the listener could not
+send it in an `auth` request once per connection (replace the placeholder below). If the listener could not
 start (port already bound, missing token), `ui.inspect` reports it under `control`; a bridge that
 reaches another program's server names that instead of a parse error. Full setup and method table:
 [control-protocol.md](control-protocol.md).
 
 ```jsonc
-{"id":1,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"engine.commands"}
-{"id":2,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"engine.execute","params":{"command":"file.openDemoProject"}}
-{"id":3,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"engine.execute","params":{"command":"playhead.set","params":{"seconds":2}}}
-{"id":4,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"engine.execute","params":{"command":"sequence.addEdit"}}
-{"id":5,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"engine.execute","params":{"command":"effects.apply","params":{"effect":"Gaussian Blur"}}}
-{"id":6,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"ui.elements","params":{"prefix":"tools."}}
-{"id":7,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"ui.click","params":{"id":"tools.Razor"}}
-{"id":8,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"ui.key","params":{"key":"Cmd+Z"}}
-{"id":9,"token":"<FILMCRAFT_CONTROL_TOKEN>","method":"ui.screenshot","params":{"path":"/tmp/timeline.png","panel":"Timeline"}}
+{"id":0,"method":"auth","params":{"token":"<FILMCRAFT_CONTROL_TOKEN>"}}
+{"id":1,"method":"engine.commands"}
+{"id":2,"method":"engine.execute","params":{"command":"file.openDemoProject"}}
+{"id":3,"method":"engine.execute","params":{"command":"playhead.set","params":{"seconds":2}}}
+{"id":4,"method":"engine.execute","params":{"command":"sequence.addEdit"}}
+{"id":5,"method":"engine.execute","params":{"command":"effects.apply","params":{"effect":"Gaussian Blur"}}}
+{"id":6,"method":"ui.elements","params":{"prefix":"tools."}}
+{"id":7,"method":"ui.click","params":{"id":"tools.Razor"}}
+{"id":8,"method":"ui.key","params":{"key":"Cmd+Z"}}
+{"id":9,"method":"ui.screenshot","params":{"path":"/tmp/timeline.png","panel":"Timeline"}}
 ```
 
 Replies look like `{"id":4,"ok":true,"result":{"cuts":2}}` or `{"id":7,"ok":false,"error":"…"}`.
@@ -200,8 +236,9 @@ Minimal client:
 import json, os, socket
 s = socket.create_connection(("127.0.0.1", 9886)); f = s.makefile("rw")
 def call(method, **params):
-    f.write(json.dumps({"id": 1, "token": os.environ["FILMCRAFT_CONTROL_TOKEN"], "method": method, "params": params}) + "\n"); f.flush()
+    f.write(json.dumps({"id": 1, "method": method, "params": params}) + "\n"); f.flush()
     return json.loads(f.readline())
+call("auth", token=os.environ["FILMCRAFT_CONTROL_TOKEN"])
 print(call("engine.execute", command="sequence.inspect"))
 ```
 
@@ -398,13 +435,13 @@ include `author` and the effective `color`.
 `markers.edit` also accepts `kind:"comment|chapter|segmentation|webLink|flashCue"`.
 The editor's visible Type radio group (`markerProperties.kind`, with choices
 `markerProperties.kind.<kind>`) applies type changes with the other fields in one Undo
-step. The compact form follows Name, Author, Time/Duration, Notes, then grouped Color
+step. The form dialog follows Name, Author, Time/Duration, Notes, then grouped Color
 and vertical Type choices. The editor offers Comment, Chapter, Segmentation and Web Link;
-existing legacy marker types are retained unless explicitly changed. A narrow action
-column uses centered buttons; small windows move actions below the scrolling form.
+existing legacy marker types are retained unless explicitly changed. Footer buttons follow the
+platform order and size to their content; the form's OK button saves the draft.
 It retains the same sequence/source owner.
 Notes scroll within a bounded field. Time and Duration accept only digits and colons
-in `HH:MM:SS:FF` form (three frame digits at 100 fps or higher); Done remains disabled for incomplete or invalid timecodes.
+in `HH:MM:SS:FF` form (three frame digits at 100 fps or higher); OK is disabled for incomplete or invalid timecodes.
 Unchecked Duration ignores its draft value and saves a point marker with zero duration.
 Text fields use normal text editing shortcuts and their own Undo/Redo history.
 
@@ -446,20 +483,8 @@ half at the end in the Timeline, Source, and Program rulers. Both ends retain th
 identity for editing; `timeline.markerEnd.<id>`, `source.markerEnd.<id>`, and
 `program.markerEnd.<id>` expose the end flags to automation. Point markers keep their whole flag.
 
-On macOS, custom marker/clip colors and project-palette edits open the system Color panel.
-Its live selection updates only the draft; FilmCraft's Add/Save/Apply and Cancel actions keep
-ownership of project changes and Undo. Closing the Color panel retains the draft without applying
-it. Colors are converted to opaque sRGB `#RRGGBB`; typed hex values update the open panel.
-Preset swatches and named project colors remain in FilmCraft. Other hosts, headless automation,
-and native-picker failures reuse egui's established opaque color picker with FilmCraft's hex field.
-The `*.native` automation control reopens the system panel; `*.hex` remains available on either path. Switching projects or leaving
-the draft closes its native panel, and an older draft cannot redirect or close a newer picker.
-While the native Color panel has keyboard focus, its Edit menu uses AppKit's normal text actions
-for Copy/Paste, Select All, and Undo/Redo. FilmCraft's Edit menu returns when its main window
-regains focus. Temporary panel hiding during app deactivation does not discard the color draft.
-
-This host picker is scoped to marker colors, clip labels, and project palette editing. Existing
-text, graphics, effect, transition, and settings color controls retain their established behavior.
-The label editor stores opaque sRGB bytes; it does not reinterpret floating-point effect colors,
-HDR values, or alpha. The fallback shares egui's picker implementation with those controls,
-without replacing their command or color-format semantics.
+Color dialogs and form color rows host the framework `ColorPicker`, whose value-based `show`
+includes a SystemPanel row where available. The `<prefix>.native` button opens the system panel;
+`<prefix>.hex` edits the opaque color. Live changes affect the draft until its owning dialog
+applies them. Inline value wells use `ColorPopover`, with alpha only for values that carry it,
+such as gradient stops.
