@@ -785,8 +785,8 @@ pub fn commands() -> Vec<CommandSpec> {
                 let t = rate.snap(t);
                 let id = s.edit_sequence("Add Caption", |q, ctx, st| {
                     let id = edit::captions::add_caption(q, tid, t, dur, &text, ctx)?;
+                    // Adding a caption selects it; a clip the editor was working on stays selected.
                     st.caption_selection = vec![id];
-                    st.selection.clear();
                     Ok(id)
                 })?;
                 Ok(json!({"caption": id.0}))

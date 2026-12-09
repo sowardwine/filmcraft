@@ -684,3 +684,14 @@ fn select_toggle_removes_a_selected_caption_and_keeps_the_rest() {
     s.execute("captions.select", json!({"captions": [a], "add": true, "toggle": true})).unwrap();
     assert_eq!(s.state.caption_selection, vec![ClipId(b), ClipId(a)], "and toggles back in");
 }
+
+#[test]
+fn adding_a_caption_keeps_the_clip_the_editor_had_selected() {
+    let mut s = demo();
+    let clip = s.active_sequence().unwrap().video_tracks[0].items[0].id;
+    s.state.selection = vec![clip];
+    s.execute("captions.newTrack", json!({"format": "SRT"})).unwrap();
+    s.execute("captions.add", json!({"text": "Hello"})).unwrap();
+    assert_eq!(s.state.selection, [clip], "the clip stays selected while the new caption is selected");
+    assert_eq!(s.state.caption_selection.len(), 1);
+}
