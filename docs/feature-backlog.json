@@ -419,10 +419,10 @@
     {
       "id": "G3",
       "tier": "bug",
-      "status": "todo",
+      "status": "partial",
       "title": "Alt+滚轮在时间线任何位置都强制缩放（用户报，与 A4 的「统一缩放」相反）",
       "commit": "",
-      "note": "User said (m17289): 「ALT滚+轮缩放时间轴这个必须立刻修复 这是最影响剪辑的 我需要的逻辑是：鼠标在时间线任何位置按 Alt+滚轮都缩放，但不要强制改变播放头或选中项，横向位置保持不变 至于轨道高度缩放我可以自己拖动」。定位：缩放动作在 craft-libs `crates/timeline/src/ui/view.rs:747` 的 `wheel()` 内，锚点与 offset 由框架算；FilmCraft v0.21 的 `Timeline` 组件把 `TimeView` 封装在内部（`crates/ui-egui/src/panels/timeline/model.rs:172,200` 只在 builder 里拿得到），app 侧没有 offset 出口，也没有任何 `locate()` 调用会动播放头。要满足「指针锚点 + 不动播放头/选中」必须改 craft-libs（fork 出 path 依赖，或在 `wheel()` 里用 `time_under_pointer` 做 `zoom_around`）。",
+      "note": "User said (m17289): 「ALT滚+轮缩放时间轴这个必须立刻修复 这是最影响剪辑的 我需要的逻辑是：鼠标在时间线任何位置按 Alt+滚轮都缩放，但不要强制改变播放头或选中项，横向位置保持不变 至于轨道高度缩放我可以自己拖动」。定位：缩放动作在 craft-libs `crates/timeline/src/ui/view.rs:747` 的 `wheel()` 内，锚点与 offset 由框架算；FilmCraft v0.21 的 `Timeline` 组件把 `TimeView` 封装在内部（`crates/ui-egui/src/panels/timeline/model.rs:172,200` 只在 builder 里拿得到），app 侧没有 offset 出口，也没有任何 `locate()` 调用会动播放头。要满足「指针锚点 + 不动播放头/选中」必须改 craft-libs（fork 出 path 依赖，或在 `wheel()` 里用 `time_under_pointer` 做 `zoom_around`）。\n\nRound 30 判定：用户要的三件事里只有第一件是应用层能做的——「Alt+滚轮在时间线任何位置都缩放」已在 `c151d4ec7`（2026-12-08）做完并验证；「不强制改播放头/选中项」「横向位置保持不变」两件都在 craft-libs 的缩放锚点里（`/Volumes/T7/AITools/craft-libs/crates/timeline/src/ui/view.rs:747`），FilmCraft v0.21 的 `TimeView` 封在 `Timeline` 组件内部，app 侧拿不到 offset，改不了锚点行为。所以标 partial，剩两件随库改一并解决。",
       "conflicts": null
     },
     {
