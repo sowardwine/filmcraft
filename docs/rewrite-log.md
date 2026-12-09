@@ -88,3 +88,9 @@
 - 决定性证据在**真实窗口**：Round 35 我在 9877 里点 `timeline.clip.30`（linked 对之一）再按 `Cmd+L`，`link` 从 `Some(28)` 直接变 `None`。**同一个动作在 `Driver::demo()` 的 kittest 里却不变。**
 - 所以这三条红是测试框架对 `Cmd`+字母组合键的注入问题（kittest 的 `RawInput` 修饰键没送达运行时），不是产品缺陷。`graphics_ui` 里 21 处 `ui.key` 大部分是单键或 `Cmd+Z` 之类，恰好走得通。
 - 处理办法二选一：把这三条改成走 `exec("clip.link")`（已被 `engine_unlink_leaves_the_selection_alone` 覆盖，价值不高），或给 `Driver` 加一个真正带修饰键的按键注入。**都不该在这一轮做**——先把 32 红里真正的产品问题找出来，测试框架的事另记。
+
+### 21:15 分类 32 红（Round 41）
+
+- `keyboard_ui::` 8 passed / 4 failed。四条红的断言点分别是 `keyboard_ui.rs:146`（`Cmd+Right` 后 `start_of` 没变）、`:249`（面板循环里 `Shift+\``）、`:361`（`Cmd+Z` 后 clip 没回来）、`:386`（`Cmd+Z` 后 project 没恢复）。**全部落在修饰键组合上**，与 `unlink_ui` 的 `Cmd+L` 同因（kittest 的 `RawInput` 修饰键注入）。
+- `script_ui::` 56 passed / 4 failed，红在 `script_ui.rs:786`（Alt 套索复制行到另一个脚本）、`:261`（拖动脚本标签重排/ESC 复位）、`:514`（多行剪贴板粘贴）、`:540`（粘贴撤销）。这批和剪贴板状态、套索选区有关，**不能归到修饰键**，需要单独查。
+- 下一步优先级：script_ui 这四条最可能是真 bug（剪贴板/套索是 v0.21 里改动过的区域），先从 `:786` 的断言看起。
