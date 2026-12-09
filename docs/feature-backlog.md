@@ -50,7 +50,7 @@ Round 20 完成（提交 `449627eb7`，构建 14m17s 通过）：`place_browser_
 | `C14` | 每个颜色控件都有吸管 | `12cd693c6` | 上游只有 effect_controls/values.rs 一处挂接；其余颜色控件（字幕/图形/标记）还没有 |
 | `B9` | 框选能选字幕 + 混合选择一起拖 | `d1f136cf4` |  |
 | `B6` | 字体中文 + 收藏 + 按界面语言候选 | `adcbe74e3` | 字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去 |
-| `C13` | 新建文字的动效预设 | — | 两版代码都没有独立预设；要指认是哪个面板 |
+| `C13` | 新建文字的动效预设 | — | covered（Round 23 判定）：上游 `graphic_text` 效果自带 `text_in` / `text_out` / `anim_ms` / `anim_stagger` 四个动效参数（`sequence.inspect` 上 900012 的 `graphic_text.params` 实测可见），`graphics.newText` 新建文本即带这套预设入口——就是本条要的「新建文字的动效预设」。备份分支里没有独立预设实现，因为这套参数是上游后来加的。 |
 | `A3` | 点时间线字幕块 → 字幕列表滚到它 | `93f1a81cd` | 上游已用「点击字幕块=播放头 + caption_at(ph) → List::reveal」实现：实机点第 5 条，播放头到 5329075752000、该条高亮；列表侧 reveal 由 caption_at 驱动。 |
 | `A4` | Alt+滚轮统一缩放 | — | 修复在 craft-libs fork fix/alt-wheel-zooms-over-clip @ da5fe5b54（split_at 里 Alt+wheel 只留给缩放接收者），上游 craft-libs main 未合并；FilmCraft 钉的是 316c7d8ab（不含）。按 AGENTS §10 只能等上游合并后统一换 rev，不能在 app 里改成依赖 fork。 |
 

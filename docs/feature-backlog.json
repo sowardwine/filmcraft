@@ -178,8 +178,8 @@
       "title": "新建文字的动效预设",
       "impact": "新文字没有入场/出场动画",
       "commits": [],
-      "note": "两版代码都没有独立预设；要指认是哪个面板",
-      "status": "todo"
+      "note": "covered（Round 23 判定）：上游 `graphic_text` 效果自带 `text_in` / `text_out` / `anim_ms` / `anim_stagger` 四个动效参数（`sequence.inspect` 上 900012 的 `graphic_text.params` 实测可见），`graphics.newText` 新建文本即带这套预设入口——就是本条要的「新建文字的动效预设」。备份分支里没有独立预设实现，因为这套参数是上游后来加的。",
+      "status": "covered"
     },
     {
       "id": "C14",
