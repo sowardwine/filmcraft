@@ -67,7 +67,13 @@ Round 26 进展（提交 `405f51894`）：`crates/ui-egui/src/state.rs` 的 `UiS
 
 **仍未做**：中文族名。列表里显示的是 `Alibaba PuHuiTi 3.0`、`Al Bayan`、`Al Nile` 这类英文/拼音名，不是中文名。族名的本地化在库的 `craft::font_catalog::Catalog` 里没有映射表（`FontPickerWords` 只有界面文案的 i18n），要做只能在库侧加，或应用侧自己维护一张 200+ 字体的中文名表再喂给 picker 的显示层——归库更合理。
 
-**还差 4 处**：`crates/ui-egui/src/panels/text/captions.rs:22`/`:414`（要传 `app` 改 caller 链）、`crates/ui-egui/src/panels/graphics_templates.rs:381`、`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251`、`crates/ui-egui/src/panels/settings.rs:640`（都在闭包里拿不到 `app`）。 |
+**还差 4 处**：`crates/ui-egui/src/panels/text/captions.rs:22`/`:414`（要传 `app` 改 caller 链）、`crates/ui-egui/src/panels/graphics_templates.rs:381`、`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251`、`crates/ui-egui/src/panels/settings.rs:640`（都在闭包里拿不到 `app`）。
+
+Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-egui/src/panels/text/captions.rs` 的 `font_picker(ui, font, settings)` 与 `style_strip(..., settings)`（caller 传 `&mut app.ui.font_picker`），`crates/ui-egui/src/panels/graphics_templates.rs:381` 的模板字段字体。实机确认字幕样式条的字体下拉也出现「固定到」星标区 + 每行 ☆ + 搜索框。
+
+**剩两处没接**：`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251` 在 `Param::custom("to", …, \|ui, fields, context\| …)` 闭包里，只有 `fields`/`context` 没有 `app`，要改 `Param::custom` 的签名（影响所有自定义控件）；`crates/ui-egui/src/panels/settings.rs:640` 的 `font_row(&mut self, ui, f)` 只拿到设置对话框的 draft，同理。前者可以另找路子（把 settings 存进 `context`），后者优先级低。
+
+**汇总**：6 处里 4 处已接并验证（效果控件 `values.rs:200`、Graphics `properties.rs:645`、字幕 `captions.rs`、模板 `graphics_templates.rs:381`），2 处未接。中文族名仍缺（在库侧）。 |
 | `C13` | 新建文字的动效预设 | — | covered（Round 23 判定）：上游 `graphic_text` 效果自带 `text_in` / `text_out` / `anim_ms` / `anim_stagger` 四个动效参数（`sequence.inspect` 上 900012 的 `graphic_text.params` 实测可见），`graphics.newText` 新建文本即带这套预设入口——就是本条要的「新建文字的动效预设」。备份分支里没有独立预设实现，因为这套参数是上游后来加的。 |
 | `A3` | 点时间线字幕块 → 字幕列表滚到它 | `93f1a81cd` | 上游已用「点击字幕块=播放头 + caption_at(ph) → List::reveal」实现：实机点第 5 条，播放头到 5329075752000、该条高亮；列表侧 reveal 由 caption_at 驱动。 |
 | `A4` | Alt+滚轮统一缩放 | — | 修复在 craft-libs fork fix/alt-wheel-zooms-over-clip @ da5fe5b54（split_at 里 Alt+wheel 只留给缩放接收者），上游 craft-libs main 未合并；FilmCraft 钉的是 316c7d8ab（不含）。按 AGENTS §10 只能等上游合并后统一换 rev，不能在 app 里改成依赖 fork。 |
