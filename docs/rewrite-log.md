@@ -52,3 +52,13 @@
 - 清单从「todo 2」变成「todo 0」：done 17、covered 7、partial 8、blocked 6。
 - 全量测试：engine 全绿；UI `676 passed / 32 failed`，无字体报错，32 个全是合版遗留（unlink 簇疑似字幕面板吃 `Cmd+L`）。
 - 明天第一件事：验证 unlink 那簇的 `Cmd+L` 假设（demo 里选中 linked 对 + 加选字幕 + 按 Cmd+L），确认后修快捷键拦截；随后按 G3 → C19 → C7 → B5 → B9 → A4 的顺序在 craft-libs 开分支，一个 PR 一个能力。
+
+### 23:40 补：unlink 簇的根因收窄到「快捷键路由」（Round 35）
+
+精确复现后拿到三条实测：
+
+1. `engine.execute clip.link {"clips":[29,30]}` → `{"linked": False}`，两个 clip 的 link 从 `Some(28)` 变 `None`。**命令本身完全正常。**
+2. `ui.click timeline.clip.30`（linked 对之一）→ `selection` 变成 `[30, 29]`（linked 自动带出伙伴），符合预期。
+3. 但 `captions.add` 之后 `selection` 变成 `[]`——`captions.add` 会清空剪辑选择（`crates/engine/src/captions.rs` 里 `captions.select` 的 `add` 分支不清，但 `captions.add` 自己的路径清了）。而 `captions.select` 的 `add`/`toggle` 分支确实保留 clip 选择（`crates/engine/src/captions.rs:1030-1040`）。
+
+所以测试里 `ui.key Cmd+L` 之后 link 没变，最可能是**按键没路由到 `clip.link`**，而不是命令坏了：`d.ok("ui.key", ...)` 只证明事件送达，不证明命令执行。下一轮从 `crates/ui-egui/src/menus.rs` 的快捷键分派查起（`Cmd+L` 在全仓只绑 `clip.link`），重点看当字幕选择非空或焦点在别处时 `execute_with_links` 是否被跳过。
