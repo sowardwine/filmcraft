@@ -87,7 +87,6 @@ pub(crate) fn strip(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, ctx
     let mut ruler_output = None;
     TimelineView::new(tl!("Time"), Bind::bound(&mut time_view), ctx.format, ctx.end)
         .strip()
-        .bar()
         .fitted(Bind::bound(&mut fitted))
         .fit_origin(ctx.origin)
         .follow(follow, playing, ctx.time)

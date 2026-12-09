@@ -20,3 +20,4 @@
 - B10 改判 partial：合拢间隙的字幕（`crates/edit/src/lib.rs:553-556` 的 `captions::extract_range`）和拖动带选中字幕（`panels/timeline/edits.rs:260`）上游都已 covered；只剩「拖动时磁吸轴线 + 帧号/时间码」没做。
 - 12:20–12:30 试 cherry-pick C12（`9f729a6db`，Type 工具保留字符选区）：`crates/ui-egui/src/panels/graphics/text_edit.rs` 上游已删（重构成别处），`state.rs` 也冲突，已 abort。结论：C12/C14/C19 这类跨多文件的老提交都只能按新框架重写，不能 cherry-pick 复用。
 - 本轮小结（2026-12-09）：A1 done（数字框点入全选）、A2 done（查找上下 + 替换，命令化 + 五个 automation id 实测通过）、A3 covered、A4 blocked（等 craft-libs 合并 `da5fe5b54`）、B8 done（Option 拖动绕过吸附）、B10 partial（合拢/拖动带字幕已 covered，剩磁吸轴线）。共 5 个提交（`ad7e3720d`、`3f6bb2b5b`、`ca47998fa`、`229739349`、`8c2ea5536`）。
+- 11:30–11:55 G2（用户报：播放窗口底部缩放条太大、误点）：Program 监视器的 `TimelineView` 去掉 `.bar()`，那条 1904×16 的缩放条消失，`program.zoomBar` 不再出现在元素表，`program.zoom` 从 y=958 上移到 920；缩放仍走 `program.zoom` 下拉与快捷键。时间线的 `timeline.zoomBar`（1303×16）由 craft-libs `Timeline` footer 常驻绘制，厚度是 `ScrollBarLook.thickness`、`TimelineViewStyle.look` 私有且 `Timeline::new` 无关闭开关 → 需上游改，G2 记 partial。
