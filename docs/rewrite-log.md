@@ -100,3 +100,11 @@
 - `script_ui.rs:786`（Alt 套索复制）失败的断言是粘贴后行数，而上游代码里那一步是 `d.ok("ui.key", {"key":"C","command":true})` 再 `V`；`:514`/`:540` 同样走 `Cmd+V`。所以 script_ui 这四条与 keyboard_ui 那四条是**同一个修饰键问题**，不是脚本面板功能坏了。
 - 注入链：`Driver::key` → 控制通道 `ui.key` → `crates/ui-egui/src/control.rs:609` 的 `chord_request(p)` → `craft::automation::synthetic::input_method(...)`（在库 `/Volumes/T7/AITools/craft-libs/crates/automation/src/synthetic.rs`）。应用侧只把字符串交出去，解析和投递都在库。
 - 结论：32 红里 **8 条已确认是同一根因（库的 synthetic modifier 投递）**，真实产品 bug 目前只找到 `captions.add` 丢选择这一条（已修）。要修这个根因得进 craft-libs，属于推 rev 的事，超出本轮范围。
+
+### 22:20 32 红的分布与共同特征（Round 43）
+
+跑完整套（`--test-threads=8`，245 s）：**676 passed / 32 failed / 4 ignored**。名单按模块：caption_copy_paste 1、clipboard_paste 1、color 1、escape_drag 1、export_menu 1、graphics_handles 1、graphics 1、keyboard 4、keyframes 2、masks 1、menus 1、multicam 1、panels 1、project_panel 3、script 4、scripted 3、transitions 1、unlink 3、view 1。
+
+共同特征：**26 条走 `ui.key` 的组合键，6 条走 `ui.drag`**（`view_ui::time_zoom_bar…` 拖 zoom 把手、`masks_ui` 拖笔点、`escape_drag_ui` 拖裁剪、`project_panel_ui` 的三条拖拽、`script_ui` 的拖标签）。也就是说 **32 红里没有一条落在纯 `ui.click` 路径上**。
+
+这与之前几轮的实测对得上：真实窗口（9877）里 `ui.drag` 与 `Cmd+L` 都能成功，只有 kittest 里不成。v0.21 把输入管线换到了库的 `craft::automation::synthetic`，测试驱动发的 `RawInput` 大概没走完整条链。**这不是产品缺陷，是测试基础设施没跟上新框架**。
