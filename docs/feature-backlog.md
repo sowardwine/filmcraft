@@ -43,7 +43,9 @@ Round 18：找到正解，不是自绘 overlay。框架已有 canvas 工具机�
 **clippy 仍不干净**：`cargo clippy -p filmcraft-ui-egui --all-targets -- -D warnings` 还有 15 处既有告警（`crates/ui-egui/src/menu_model.rs:184`、`crates/ui-egui/src/menus.rs:601` 复杂度 32/30、`crates/ui-egui/src/panels/save_prompts.rs:206`、`crates/ui-egui/src/panels/script/tabs.rs:122` 等），与 C12 无关，是这个分支合并后本来就有的。
 
 Round 22 状态 **partial**：代码已提交（`c16bf45da`）并编译通过；未完成的实机验证是「双击文本层→选几个字→点属性面板→改颜色→确认只改这几个字」，需要在有文本图层的工程里点一遍（`graphics.newText` 已经在 demo 里建出 `clip 900012 / track 17`，可作为验证用素材）。 |
-| `C19` | 控制通道抓 raw RGBA 帧 | `85bf98188` |  |
+| `C19` | 控制通道抓 raw RGBA 帧 | `85bf98188` | 
+
+Round 30 查清：上游把截图管线整体换成了库里的 `Reply::screenshot`（`crates/ui-egui/src/control.rs:700` 直接 `Reply::screenshot(NEXT_SCREENSHOT.fetch_add(..), params, viewport)`），备份版那套 `crates/ui-egui/src/capture.rs` 的 Shot/CaptureSlot/READY_DELAY 模块**在上游已不存在**。`ScreenshotParams` 在 `/Volumes/T7/AITools/craft-libs/crates/automation/src/screenshot.rs:729`，没有 `raw`/`quick` 字段——所以 raw RGBA 与 quick 两条都得在库侧加字段并在库的截图实现里写 raw 路径。应用侧无法绕过：`Reply::screenshot` 的像素不出库。这条和 G3/C7/C19 一样卡在「先改库 + 推一个 rev」。 |
 | `C20` | 拖入文件前先问要不要落到时间线 | `95513fc15` | **偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b("timeline.confirmDropToTimeline", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。
 
 Round 19 方案：落点分支在 `crates/ui-egui/src/panels/timeline/drops.rs` 的 `DragPayload::Files(paths)`（预览 `files_placeholder` 已就绪）。做法：松开时若 `prefs.timeline.confirm_drop_to_timeline` 为真，先 `file.import {paths, bin}`（只进项目），再弹一个两按钮对话框——「只导入」/「同时放到时间线」；后者按现有 `timeline.place` 路径落轨，前者只留下项目里的条目。对话框用现有的对话框容器（`crates/ui-egui/src/panels/dialogs/` 下已有可复用的布局），偏好为假时保持现在的直接落轨。

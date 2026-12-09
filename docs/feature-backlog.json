@@ -248,8 +248,8 @@
       "commits": [
         "85bf98188"
       ],
-      "note": "",
-      "status": "todo",
+      "note": "\n\nRound 30 查清：上游把截图管线整体换成了库里的 `Reply::screenshot`（`crates/ui-egui/src/control.rs:700` 直接 `Reply::screenshot(NEXT_SCREENSHOT.fetch_add(..), params, viewport)`），备份版那套 `crates/ui-egui/src/capture.rs` 的 Shot/CaptureSlot/READY_DELAY 模块**在上游已不存在**。`ScreenshotParams` 在 `/Volumes/T7/AITools/craft-libs/crates/automation/src/screenshot.rs:729`，没有 `raw`/`quick` 字段——所以 raw RGBA 与 quick 两条都得在库侧加字段并在库的截图实现里写 raw 路径。应用侧无法绕过：`Reply::screenshot` 的像素不出库。这条和 G3/C7/C19 一样卡在「先改库 + 推一个 rev」。",
+      "status": "blocked",
       "conflicts": 4
     },
     {
