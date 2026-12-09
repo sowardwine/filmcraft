@@ -438,10 +438,10 @@
       "id": "G5",
       "title": "拖动素材时把前面素材一起推挤合拢，不留空隙（ripple 磁吸）",
       "tier": "feature",
-      "status": "todo",
+      "status": "partial",
       "conflicts": 0,
-      "commit": "",
-      "note": "User said (m17228): 「新增功能 两段素材的间隙我向前或者向后拖动 素材会把前面的素材一起推挤合拢，不要留空隙」。要实现：拖动结束后把目标 clip 吸附到相邻 clip 的边界（gap 闭合），后面的 clip 随 delta 整体前移/后移。"
+      "commit": "d20417c11",
+      "note": "User said (m17228): 「新增功能 两段素材的间隙我向前或者向后拖动 素材会把前面的素材一起推挤合拢，不要留空隙」。要实现：拖动结束后把目标 clip 吸附到相邻 clip 的边界（gap 闭合），后面的 clip 随 delta 整体前移/后移。 | 已实现：`edits.rs::close_the_gap`，落点任一边缘距邻居边缘 <0.25 s 即吸附过去。注意：框架自身的时间线 snapping（`snap_now`）也在拖动时工作，实测 `ui.drag` 合成的落点会被它先吸一次，所以自动化的落位读数不能单独证明本条；需要真实鼠标确认。"
     },
     {
       "id": "G6",
