@@ -651,7 +651,7 @@ mod frame_hold_tests {
                 let rect = ui.available_rect_before_wrap();
                 let centre = Point::new(f64::from(frame.0) / 2.0, f64::from(frame.1) / 2.0);
                 let view = CanvasView::new(rect, centre, 0.4);
-                Canvas::new("Program").view(view).show_at(ui, rect, |ui, _| crate::panels::masks::canvas_controls(app, ui));
+                Canvas::new("Program").view(view).show_at(ui, rect, |ui, body| crate::panels::masks::canvas_controls(app, ui, body.rect));
             }
             Panel::AudioFxEditor => {
                 crate::panels::audio_fx_editor::sync(app, ui.ctx());

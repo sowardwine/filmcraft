@@ -34,9 +34,25 @@ pub(crate) fn start(app: &mut FilmcraftApp, clip: u64, layer: usize, sel: TextSe
     });
 }
 
-/// Keep the edited text and end the session.
+/// Keep the edited text and end the session. A non-empty selection outlives the edit, so clicking
+/// into the Properties panel (which ends it) can still colour exactly the chosen characters; a
+/// collapsed caret forgets its own layer's selection.
 pub(crate) fn end(app: &mut FilmcraftApp) {
-    app.ui.gfx_edit = None;
+    if let Some(edit) = app.ui.gfx_edit.take() {
+        let range = TextSelection::new(edit.anchor, edit.caret).range();
+        if range.is_empty() {
+            if app.ui.gfx_last_sel.is_some_and(|sel| sel.clip == edit.clip && sel.layer == edit.layer) {
+                app.ui.gfx_last_sel = None;
+            }
+        } else {
+            app.ui.gfx_last_sel = Some(crate::state::GfxLastSelection { clip: edit.clip, layer: edit.layer, start: range.start, end: range.end });
+        }
+    }
+}
+
+/// The remembered selection of a layer, once the live edit is gone.
+pub(crate) fn last_selection(app: &FilmcraftApp, clip: u64, layer: usize) -> Option<(usize, usize)> {
+    app.ui.gfx_last_sel.filter(|sel| sel.clip == clip && sel.layer == layer).map(|sel| (sel.start, sel.end))
 }
 
 /// Return the nonempty selected character range for the requested layer.

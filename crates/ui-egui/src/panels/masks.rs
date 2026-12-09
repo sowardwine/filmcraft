@@ -277,13 +277,13 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
         return;
     }
     let Some(frame) = crate::panels::monitor_view::frame_size(app, crate::panels::monitor::Which::Program) else { return };
-    let resp = ui.interact(pic, egui::Id::new("mask-box"), Sense::click_and_drag());
+    let resp = ui.interact(pic, ui.scope_id().with("mask-box"), Sense::click_and_drag());
     app.auto.add("program.maskBox", pic, "Box mask");
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
-    let from_id = egui::Id::new("mask-box-from");
-    let last_id = egui::Id::new("mask-box-last");
+    let from_id = ui.scope_id().with("mask-box-from");
+    let last_id = ui.scope_id().with("mask-box-last");
     let at = |p: Pos2| p.clamp(pic.min, pic.max);
     if resp.drag_started()
         && let Some(p) = ui.input(|i| i.pointer.press_origin()).or_else(|| resp.interact_pointer_pos()).map(at)

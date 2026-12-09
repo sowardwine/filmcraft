@@ -691,6 +691,20 @@ pub struct UiState {
     /// Media Browser view state (tree, path field, Edit Columns…). See `panels::media_browser`.
     #[serde(default)]
     pub media_browser: crate::panels::media_browser::MediaBrowserUi,
+    /// The last non-empty Type-tool selection, kept after the edit ends so the Properties panel
+    /// can still colour exactly those characters.
+    #[serde(skip)]
+    pub gfx_last_sel: Option<GfxLastSelection>,
+}
+
+/// The last non-empty Type-tool selection of a text layer, so a colour or a style picked in the
+/// Properties panel after the edit ended still lands on exactly those characters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GfxLastSelection {
+    pub clip: u64,
+    pub layer: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// The text layer being edited on the Program monitor: caret and selection anchor are char
@@ -742,6 +756,7 @@ fn yes() -> bool {
 impl Default for UiState {
     fn default() -> Self {
         Self {
+            gfx_last_sel: None,
             marker_properties: None,
             markers_panel: Default::default(),
             language: "en".to_owned(),

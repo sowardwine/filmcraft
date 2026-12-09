@@ -511,7 +511,6 @@ fn style_strip(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &S
 /// A caption's shadow: a switch, its offset in pixels on both axes, its softness and its colour. Off writes a zero
 /// softness and leaves the offsets alone, so turning it back on restores the last look.
 fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
-    const DEFAULT_DISTANCE: f32 = 4.0;
     const DEFAULT_SOFTNESS: f32 = 6.0;
     let st = &tr.style;
     let track = tr.id.0;
