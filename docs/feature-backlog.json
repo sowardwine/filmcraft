@@ -429,10 +429,10 @@
       "id": "G4",
       "title": "拖动时在目标轨道先显示落点预览，松手才提交（用户：预先显示落点，不要先画过去再回弹）",
       "tier": "bug",
-      "status": "todo",
+      "status": "blocked",
       "conflicts": 0,
       "commit": "",
-      "note": "User said (m17228): 「优化显示：我要拖动的位置 预先显示出来 也就是拖动时在目标轨道上先显示落点预览，松手才提交」。框架已经画 preview，但提交走 `crates/ui-egui/src/panels/timeline/edits.rs` 的 `ClipEdit::Move`；`track_delta == 0 && delta == 0` 时直接 return，于是预览画到新行、松手回弹——这就是 G1 的回弹现象。修法：Commit 时用 `EditEvent::Commit.after.y` 自己按轨道几何反推目标轨，不依赖框架的 `track_delta`。"
+      "note": "Round 25 判定 **blocked**：拖拽时的落点预览由 craft-libs 的 `ClipLane`（`crates/ui-panels`）绘制，FilmCraft 侧 `crates/ui-egui/src/panels/timeline/edits.rs:201` 只在注释里解释它自报的 `track_delta`，没有能挂 ghost/预览的钩子。要在松手前只显示预览、松手才提交，得改库的拖拽绘制并推上游 rev——和 B5/C14/C19 同类。"
     },
     {
       "id": "G5",
