@@ -296,7 +296,7 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
             if which == Which::Program && !reference && !cinema && !armed {
                 crate::panels::graphics::canvas_controls(app, ui, body);
                 crate::panels::graphics::session::show(app, ui);
-                crate::panels::masks::canvas_controls(app, ui);
+                crate::panels::masks::canvas_controls(app, ui, body.rect);
                 crate::panels::transform_handles::canvas_controls(app, ui, frame);
             }
             if !reference && !cinema {

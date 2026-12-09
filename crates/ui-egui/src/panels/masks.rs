@@ -83,7 +83,7 @@ fn point(v: Vec2) -> craft::behavior::kurbo::Point {
 
 /// The masks' controls on the Program canvas, after the picture and graphics controls. They work in clip
 /// pixels through the clip's Motion, so a drag, an offset and a corner radius are the mask's own numbers.
-pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
     use craft::behavior::EditEvent;
     use craft::draw::ui::corner::{CornerKind, CornerPoint, CornerTarget, CornerWidgets};
     use craft::draw::ui::offset::{OffsetHandle, OffsetHandles, OffsetMark, OffsetPlace};
@@ -93,7 +93,7 @@ pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
 
     // the box tool owns the canvas while it is armed
     if app.mask_box.is_some() {
-        box_overlay(app, ui);
+        box_overlay(app, ui, pic);
         return;
     }
     // the pen wins: no mask is edited while one is drawn
@@ -259,7 +259,7 @@ pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
 /// The box tool: press, drag to the opposite corner, release — the clip's chosen effect gets a
 /// rectangle mask over that area. The picture outside dims, the box is dashed and labelled with its
 /// size in clip pixels; Esc cancels, and a drag under 4 px creates nothing.
-fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
     let Some((clip, effect)) = app.mask_box.as_ref().map(|b| (b.clip, b.effect)) else { return };
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.mask_box = None;
@@ -277,7 +277,6 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
         return;
     }
     let Some(frame) = crate::panels::monitor_view::frame_size(app, crate::panels::monitor::Which::Program) else { return };
-    let pic = ui.max_rect();
     let resp = ui.interact(pic, egui::Id::new("mask-box"), Sense::click_and_drag());
     app.auto.add("program.maskBox", pic, "Box mask");
     if resp.hovered() {
