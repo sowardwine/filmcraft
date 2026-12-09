@@ -67,3 +67,9 @@
 
 - 快捷键分派没查到：`crates/ui-egui/src/` 里 `wants_keyboard_input` 只有 `keyframe_curve.rs` 一处，`app/input.rs` 也没有 `shortcut` 字样，说明 v0.21 的按键路由搬到了别处（很可能在 `menus.rs` 的 `CommandRef`/`accelerator` 或者 craft 库的 `ShortcutRegistry`）。下一轮用 `grep -rn "Shortcut::new\|accelerator"` 在 `crates/ui-egui/src/` 与 `/Volumes/T7/AITools/craft-libs/crates/*/src/` 里找入口，别再按老目录猜。
 - 顺手确认一个真 bug：**`captions.add` 之后剪辑选择被清空**（实测点击 clip 30 → `[30, 29]`，`captions.add` 后变 `[]`）。用户加一条字幕不该丢正在选的片段，这条要修；它与 unlink 测试失败也有关系（测试在 `captions.add` 之后再选 clip，掩盖了它）。
+
+### 21:30 补：Cmd+L 的三条测试仍红，快捷键层坐实（Round 38）
+
+修掉 `captions.add` 丢选择（`6979e001b`）后重跑 `unlink_ui::`：**5 passed / 3 failed**。通过的里面 `engine_unlink_leaves_the_selection_alone`（走 `s.exec("clip.link")`）和 `the_clip_menu_unlink_of_a_grouped_pair…`（走菜单点击）都绿；三条红的全是 `d.ok("ui.key", {"key": "Cmd+L"})` 之后 link 没变。
+
+结论确定：**命令层和菜单路径都正常，断在 `ui.key` 的快捷键分发**。分发在 `crates/ui-egui/src/framework.rs:202` 的 `FrameInput::new(root).commands(commands)`——v0.21 把按键表交给运行时（craft 库）处理，应用侧只提供 `menus::command_states(app)` 与 `session.shortcuts.overrides_for_current()`。下一轮要么看运行时是怎么把 raw key 变成命令的（库侧），要么先确认别的 `ui.key` 测试（比如字幕面板的 Cmd+F）是不是也红——如果是，问题是通用的测试注入，而不是 `clip.link` 特有。
