@@ -260,8 +260,8 @@
       "commits": [
         "95513fc15"
       ],
-      "note": "",
-      "status": "todo",
+      "note": "**偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b(\"timeline.confirmDropToTimeline\", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。",
+      "status": "partial",
       "conflicts": 6
     },
     {
