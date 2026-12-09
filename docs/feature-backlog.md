@@ -61,7 +61,13 @@ Round 26 进展（提交 `405f51894`）：`crates/ui-egui/src/state.rs` 的 `UiS
 
 **只接了 6 处中的 1 处**，其余五处各有借用/签名障碍：`crates/ui-egui/src/panels/text/captions.rs:22 font_picker(ui, font)` 与 `crates/ui-egui/src/panels/text/captions.rs:414` 的 `style_strip(ui, tr, menu, actions)` 都拿不到 `app`，要往上传参数、改一串 caller；`crates/ui-egui/src/panels/graphics/properties.rs:645` 与 `crates/ui-egui/src/panels/graphics_templates.rs:381` 在 `Field::new(...).show(ui, \|ui, _\| …)` 的闭包里，闭包捕获的是 `cx`/局部量而不是 `app`；`crates/ui-egui/src/panels/settings.rs:640` 与 `crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251` 同理。
 
-验证受阻：9877 里 `graphics.newText` 建出的 `clip 900012` 在效果控件只列 `motion`/`opacity`/`time_remap`，**`graphic_text` 不在列表里**（文本参数走的是 Graphics 面板的那套 `Field`，不是 Effect Controls 的行），所以 `crates/ui-egui/src/panels/effect_controls/values.rs:200` 那条字体行在 demo 里点不出来。要实机确认星标，得从 Graphics 面板的字体下拉（`crates/ui-egui/src/panels/graphics/properties.rs:645`，还没接 settings）走——也就是下一步要接的第 2 处。构建 9m39s 通过。 |
+验证（Round 27，`afab03445`，构建 8m41s）：9877 里 `graphics.newText` 建出的 `clip 900012` 在效果控件只列 `motion`/`opacity`/`time_remap`，**`graphic_text` 不在列表里**（文本参数走的是 Graphics 面板的那套 `Field`，不是 Effect Controls 的行），所以 `crates/ui-egui/src/panels/effect_controls/values.rs:200` 那条字体行在 demo 里点不出来。
+
+接上 `crates/ui-egui/src/panels/graphics/properties.rs:645` 之后实机确认：Graphics 面板（`panel.tab.EssentialGraphics`）的字体下拉现在有「固定到」星标区、每行左侧 ☆、搜索框，说明 `FontPickerSettings` 确实喂进去了——没有 settings 时这些区块不渲染。
+
+**仍未做**：中文族名。列表里显示的是 `Alibaba PuHuiTi 3.0`、`Al Bayan`、`Al Nile` 这类英文/拼音名，不是中文名。族名的本地化在库的 `craft::font_catalog::Catalog` 里没有映射表（`FontPickerWords` 只有界面文案的 i18n），要做只能在库侧加，或应用侧自己维护一张 200+ 字体的中文名表再喂给 picker 的显示层——归库更合理。
+
+**还差 4 处**：`crates/ui-egui/src/panels/text/captions.rs:22`/`:414`（要传 `app` 改 caller 链）、`crates/ui-egui/src/panels/graphics_templates.rs:381`、`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251`、`crates/ui-egui/src/panels/settings.rs:640`（都在闭包里拿不到 `app`）。 |
 | `C13` | 新建文字的动效预设 | — | covered（Round 23 判定）：上游 `graphic_text` 效果自带 `text_in` / `text_out` / `anim_ms` / `anim_stagger` 四个动效参数（`sequence.inspect` 上 900012 的 `graphic_text.params` 实测可见），`graphics.newText` 新建文本即带这套预设入口——就是本条要的「新建文字的动效预设」。备份分支里没有独立预设实现，因为这套参数是上游后来加的。 |
 | `A3` | 点时间线字幕块 → 字幕列表滚到它 | `93f1a81cd` | 上游已用「点击字幕块=播放头 + caption_at(ph) → List::reveal」实现：实机点第 5 条，播放头到 5329075752000、该条高亮；列表侧 reveal 由 caption_at 驱动。 |
 | `A4` | Alt+滚轮统一缩放 | — | 修复在 craft-libs fork fix/alt-wheel-zooms-over-clip @ da5fe5b54（split_at 里 Alt+wheel 只留给缩放接收者），上游 craft-libs main 未合并；FilmCraft 钉的是 316c7d8ab（不含）。按 AGENTS §10 只能等上游合并后统一换 rev，不能在 app 里改成依赖 fork。 |
