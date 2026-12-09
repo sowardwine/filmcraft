@@ -38,7 +38,9 @@ Round 18：找到正解，不是自绘 overlay。框架已有 canvas 工具机�
 
 还修了这条线顺手撞上的三处编译/lint：`crates/ui-egui/src/panels/effect_controls.rs:654` 的 `canvas_controls` 少传 `body.rect`（B5 改签名时漏了这个调用点）；`crates/ui-egui/src/panels/masks.rs` 三处 `egui::Id::new` / `ui.id()` 换成 `ui.scope_id().with(...)`；`crates/ui-egui/src/dock.rs:553` 的布尔式简化、`crates/ui-egui/src/panels/text/captions.rs:514` 未用常量删除。
 
-**clippy 仍不干净**：`cargo clippy -p filmcraft-ui-egui --all-targets -- -D warnings` 还有 15 处既有告警（`crates/ui-egui/src/menu_model.rs:184`、`crates/ui-egui/src/menus.rs:601` 复杂度 32/30、`crates/ui-egui/src/panels/save_prompts.rs:206`、`crates/ui-egui/src/panels/script/tabs.rs:122` 等），与 C12 无关，是这个分支合并后本来就有的。 |
+**clippy 仍不干净**：`cargo clippy -p filmcraft-ui-egui --all-targets -- -D warnings` 还有 15 处既有告警（`crates/ui-egui/src/menu_model.rs:184`、`crates/ui-egui/src/menus.rs:601` 复杂度 32/30、`crates/ui-egui/src/panels/save_prompts.rs:206`、`crates/ui-egui/src/panels/script/tabs.rs:122` 等），与 C12 无关，是这个分支合并后本来就有的。
+
+Round 22 状态 **partial**：代码已提交（`c16bf45da`）并编译通过；未完成的实机验证是「双击文本层→选几个字→点属性面板→改颜色→确认只改这几个字」，需要在有文本图层的工程里点一遍（`graphics.newText` 已经在 demo 里建出 `clip 900012 / track 17`，可作为验证用素材）。 |
 | `C19` | 控制通道抓 raw RGBA 帧 | `85bf98188` |  |
 | `C20` | 拖入文件前先问要不要落到时间线 | `95513fc15` | **偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b("timeline.confirmDropToTimeline", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。
 
