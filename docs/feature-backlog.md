@@ -44,7 +44,9 @@ Round 18：找到正解，不是自绘 overlay。框架已有 canvas 工具机�
 
 **clippy 仍不干净**：`cargo clippy -p filmcraft-ui-egui --all-targets -- -D warnings` 还有 15 处既有告警（`crates/ui-egui/src/menu_model.rs:184`、`crates/ui-egui/src/menus.rs:601` 复杂度 32/30、`crates/ui-egui/src/panels/save_prompts.rs:206`、`crates/ui-egui/src/panels/script/tabs.rs:122` 等），与 C12 无关，是这个分支合并后本来就有的。
 
-Round 22 状态 **partial**：代码已提交（`c16bf45da`）并编译通过；未完成的实机验证是「双击文本层→选几个字→点属性面板→改颜色→确认只改这几个字」，需要在有文本图层的工程里点一遍（`graphics.newText` 已经在 demo 里建出 `clip 900012 / track 17`，可作为验证用素材）。 |
+Round 22 状态 **partial**：代码已提交（`c16bf45da`）并编译通过；未完成的实机验证是「双击文本层→选几个字→点属性面板→改颜色→确认只改这几个字」，需要在有文本图层的工程里点一遍（`graphics.newText` 已经在 demo 里建出 `clip 900012 / track 17`，可作为验证用素材）。
+
+Round 34 实机核对：`graphics.newText` 建出 `clip 900020`（track 900021），基本图形面板里 `graphics.section.Layers`、`graphics.layers.0`、`graphics.sourceText`、`graphics.textProperties`（对话框：type/ligatures/cancel/ok）、`graphics.prop.fill_color`/`stroke_color`/`stroke2_color`/`background_color`/`shadow_color` 全部在位；双击 Program 画面里的文本能进入编辑态。**仍缺最后一步实测**：在编辑态里拖选几个字符再改 `fill_color`，确认只影响选中的字——这一步需要真实鼠标在 Program 里划词，`ui.drag` 合成的划选走不进文本编辑的光标，所以留给真人（同 G5/G6/C20 那批）。 |
 | `C19` | 控制通道抓 raw RGBA 帧 | `85bf98188` | 
 
 Round 30 查清：上游把截图管线整体换成了库里的 `Reply::screenshot`（`crates/ui-egui/src/control.rs:700` 直接 `Reply::screenshot(NEXT_SCREENSHOT.fetch_add(..), params, viewport)`），备份版那套 `crates/ui-egui/src/capture.rs` 的 Shot/CaptureSlot/READY_DELAY 模块**在上游已不存在**。`ScreenshotParams` 在 `/Volumes/T7/AITools/craft-libs/crates/automation/src/screenshot.rs:729`，没有 `raw`/`quick` 字段——所以 raw RGBA 与 quick 两条都得在库侧加字段并在库的截图实现里写 raw 路径。应用侧无法绕过：`Reply::screenshot` 的像素不出库。这条和 G3/C7/C19 一样卡在「先改库 + 推一个 rev」。 |
