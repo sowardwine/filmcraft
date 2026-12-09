@@ -45,3 +45,10 @@
 - `clip.link` 的实现还在（`crates/engine/src/commands.rs:2692`），`Cmd+L` 也只绑它（全仓只有这一处），unlink 分支 `links.extend(i.link.take())` 逻辑完好。
 - 但测试里 `d.selection()` 先断言 `[v, a]` 通过、`Cmd+L` 也 `ok`，之后两个 clip 的 `link` 仍是 `Some(28)` —— 说明按键走了，`clip.link` 的 unlink 分支却没执行，或者执行在别的选中上。最像的原因是：字幕选择非空时（该测试先 `captions.select` 加了字幕）按键被字幕面板先吃掉，`Cmd+L` 没有落到时间线的 `clip.link`。
 - 这条要验证只需在 demo 里「选中 linked 对 + 加选一条字幕 + 按 Cmd+L」看 `link` 是否变化；本轮没时间，留给下一轮的第一件事。
+
+## 2026-12-09 22:10 收尾（Round 25–33）
+
+- 今天移动了 9 项：`A1`（数字框点击全选，`92df909d5` 铺到 12 处 NumberField 并实测 100.0→5.0）、`C20`（导入时先选 Import Only / Add to Timeline，`b5f6acb32`+`4b955228e`）、`C11`（撤销八模板，用户判其丑）、`C12`（`text_edit.rs` 移植后标题栏有了「说明」，`c16bf45da`）、`B5`（box 过场判 blocked，正解 `CanvasTool` 未做）、`B6`（字体选择器 4/6 接入并验证，`57cb0ab73`）、`B9`（判需重写，4 个文件被上游重构掉）、`C19`（判 blocked，`Reply::screenshot` 不出像素）、`G3`（判 partial，锚点在库里）。
+- 清单从「todo 2」变成「todo 0」：done 17、covered 7、partial 8、blocked 6。
+- 全量测试：engine 全绿；UI `676 passed / 32 failed`，无字体报错，32 个全是合版遗留（unlink 簇疑似字幕面板吃 `Cmd+L`）。
+- 明天第一件事：验证 unlink 那簇的 `Cmd+L` 假设（demo 里选中 linked 对 + 加选字幕 + 按 Cmd+L），确认后修快捷键拦截；随后按 G3 → C19 → C7 → B5 → B9 → A4 的顺序在 craft-libs 开分支，一个 PR 一个能力。
