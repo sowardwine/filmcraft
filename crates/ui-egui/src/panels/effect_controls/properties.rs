@@ -146,6 +146,12 @@ fn apply_with(app: &mut FilmcraftApp, event: &EditEvent<Option<f64>>, clip: Clip
 
 /// The labelled row of `prop` at media time `mt`, with its keyframe navigator when `nav`.
 fn row(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId, it: &TrackItem, mt: Tick, prop: Prop<'_>, nav: bool) {
+    // A parameter's name and value are the panel's own text, so they are pure white rather than the theme's muted grey
+    // (the user asked for white on 2026-12-09).
+    let white = egui::Stroke::new(1.0, egui::Color32::WHITE);
+    ui.style_mut().visuals.widgets.noninteractive.fg_stroke = white;
+    ui.style_mut().visuals.widgets.inactive.fg_stroke = white;
+    ui.style_mut().visuals.widgets.hovered.fg_stroke = white;
     let Prop { effect, param, label, .. } = prop;
     let value = it.effect(effect).and_then(|e| e.param(param)).map(|p| p.value_at(mt)).unwrap_or(ParamValue::Float(0.0));
     // The body and the trailing navigator run one after the other, each borrowing the app in turn.

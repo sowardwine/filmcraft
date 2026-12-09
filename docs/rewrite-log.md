@@ -119,3 +119,33 @@
 - **blocked 4**：G3、G4、B9、C19，理由都是**能力在 craft-libs**（`view.rs:747` 的锚点与 offset、`ClipLane` 的拖拽绘制、`ScreenshotParams` 没有 raw 字段）。
 - 另有 **32 个 UI 测试红**，已证明没有一条落在纯 `ui.click` 路径上（26 条 `ui.key` 组合键、6 条 `ui.drag`），与真实窗口行为相反，归因为库的 `synthetic` 输入链路，不是产品缺陷。
 - 当天修掉的真实 bug：`captions.add` 丢选择（`6979e001b`）、SRT 切开同步切文本、导入去重、图片拖长等。
+
+## 2026-12-09 18:40 收尾（用户下班前）
+
+**用户复测的十条反馈**（原文摘要，全部是「状态写着 done/partial，实测却不生效」）：
+
+1. 数字框点击**不**自动全选 —— 单击后仍在原值后面追加。
+2. 参数面板可更改的文字不是纯白，仍是系统配色。
+3. 时间线上首尾相连的 SRT 字幕无法前后移动 —— 要「跟手拖动 + 实时吸附 + 可覆盖前后字幕」。
+4. 复制效果参数 → 批量粘贴只做了一半：右键效果面板没有「复制」。
+5. 空格播放跟监视器只做了一半：源与节目合并到一个面板时，空格能播但**窗口不自动切换**。
+6. 导入去重 + 跳到已有素材 —— 没实现。
+7. 拖入文件前先问 —— 没实现（本质是防止导入直接覆盖时间线）。
+8. 遮罩框选（box）必须加 —— 认为就是给不透明度再加一种选框遮罩。
+9. 拖动落点预览。
+10. **按住 Alt 拖动素材替换时间线片段、保留全部效果 —— 没实现**。
+
+**当晚查明的根因（重要）**：
+
+- **X7 的 UI 代码在合并时丢失**：`541b55540` 改的 `crates/ui-egui/src/panels/timeline/interact.rs` 已被 v0.21 上游重构掉；`grep -rln replaceFromBin crates/ui-egui/src` 为空。UI 层根本没有这个手势。
+- **对应测试从未编译**：`crates/ui-egui/tests/it/alt_replace_ui.rs` 文件还在，但 `crates/ui-egui/tests/it/main.rs` 里没有 `mod alt_replace_ui;`。已补回。
+- 教训：**标 done 之前必须验证「代码还在 + 测试真的在跑」**，只看 commit id 不够；合并时文件被上游删掉、`mod` 声明丢失都不会报错。
+
+**当天已落地的最后一处代码**：`crates/ui-egui/src/panels/effect_controls/properties.rs:148` 的 `row()` 开头把 `widgets.{noninteractive,inactive,hovered}.fg_stroke` 设成纯白（对应反馈 2）。`cargo check -p filmcraft-ui-egui` 通过；`cargo build --release -p filmcraft` 在收工时启动（日志 `/tmp/build_white.log`）。
+
+**明天从这里开始**：
+
+1. 跑 `cargo build --release -p filmcraft`，用新二进制验反馈 2 与反馈 1（单击一次而非双击）。
+2. 把 Alt 替换移植到 `crates/ui-egui/src/panels/timeline/drops.rs`，用 `alt_replace_ui.rs` 验收（它已经在编译了）。
+3. 反馈 6/7（导入去重、拖入先问）、反馈 8（box 遮罩）此前标 done/partial，要按同一把尺子重新验证「代码在不在、测试跑没跑」。
+4. 新增 **D25**：全局 UI 字体换成苹方（含菜单与面板标题）。
