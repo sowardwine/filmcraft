@@ -1,5 +1,7 @@
 {
   "pinned": [
+    "G5",
+    "G4",
     "G3",
     "G2",
     "B7",
@@ -421,6 +423,24 @@
       "commit": "",
       "note": "2026-12-09 11:54 用户报：「bug：ALT缩放时间线 逻辑强制执行 不管鼠标在时间线什么位置 只要我按住了嗯嗯 alt + 滚轮 that is fuking wanna scale my timeline」。当前实现：craft-libs `crates/timeline/src/ui/view.rs:747` 的 `wheel()` 里 `(wheel.zooms || wheel.mods.alt) && wheel.scroll.y != 0` 就缩放，指针在时间线视图内（含 clip、轨道区、标尺）都会命中；FilmCraft 侧只在 `crates/ui-egui/src/panels/timeline.rs:180` 选 `WheelScroll::Time|Tracks`，没有按区域区分 Alt 行为。A4（12-04）当时要求的是「各处都能缩放」，与本次诉求相反 —— 需要按区域收敛：候选一：Alt+滚轮只在时间标尺/时间轴条上缩放，轨道区改纵向滚动；候选二：轨道区 Alt+滚轮改做「轨道高度」，缩放留给标尺；候选三：保持现状并把 Cmd+滚轮设为唯一的缩放入口。",
       "conflicts": null
+    },
+    {
+      "id": "G4",
+      "title": "拖动时在目标轨道先显示落点预览，松手才提交（用户：预先显示落点，不要先画过去再回弹）",
+      "tier": "bug",
+      "status": "todo",
+      "conflicts": 0,
+      "commit": "",
+      "note": "User said (m17228): 「优化显示：我要拖动的位置 预先显示出来 也就是拖动时在目标轨道上先显示落点预览，松手才提交」。框架已经画 preview，但提交走 `crates/ui-egui/src/panels/timeline/edits.rs` 的 `ClipEdit::Move`；`track_delta == 0 && delta == 0` 时直接 return，于是预览画到新行、松手回弹——这就是 G1 的回弹现象。修法：Commit 时用 `EditEvent::Commit.after.y` 自己按轨道几何反推目标轨，不依赖框架的 `track_delta`。"
+    },
+    {
+      "id": "G5",
+      "title": "拖动素材时把前面素材一起推挤合拢，不留空隙（ripple 磁吸）",
+      "tier": "feature",
+      "status": "todo",
+      "conflicts": 0,
+      "commit": "",
+      "note": "User said (m17228): 「新增功能 两段素材的间隙我向前或者向后拖动 素材会把前面的素材一起推挤合拢，不要留空隙」。要实现：拖动结束后把目标 clip 吸附到相邻 clip 的边界（gap 闭合），后面的 clip 随 delta 整体前移/后移。"
     }
   ]
 }
