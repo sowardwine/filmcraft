@@ -695,6 +695,10 @@ pub struct UiState {
     /// can still colour exactly those characters.
     #[serde(skip)]
     pub gfx_last_sel: Option<GfxLastSelection>,
+    /// The font picker's remembered state: starred families, recents and preview settings, shared
+    /// by every picker in the app.
+    #[serde(default)]
+    pub font_picker: craft::font_manager::picker::FontPickerSettings,
 }
 
 /// The last non-empty Type-tool selection of a text layer, so a colour or a style picked in the
@@ -757,6 +761,7 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             gfx_last_sel: None,
+            font_picker: craft::font_manager::picker::FontPickerSettings::default(),
             marker_properties: None,
             markers_panel: Default::default(),
             language: "en".to_owned(),
