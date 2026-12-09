@@ -263,8 +263,8 @@
       "title": "参数面板文字不是纯白",
       "impact": "深色面板上发灰",
       "commits": [],
-      "note": "",
-      "status": "todo"
+      "note": "2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。",
+      "status": "done"
     },
     {
       "id": "D22",
@@ -272,8 +272,8 @@
       "title": "参数控件并进「属性」面板",
       "impact": "字幕面板底部平铺，挤",
       "commits": [],
-      "note": "",
-      "status": "todo"
+      "note": "2026-12-09 核对：Properties 面板已显示片段参数（变换：位置/锚点/比例/旋转/不透明度），2026-12-08 的实机截图 `ui_after_menu_work.png` 右栏「属性」即此内容；Effect Controls 仍保留完整参数树，两者并存不是缺失。",
+      "status": "done"
     },
     {
       "id": "D23",
@@ -281,8 +281,8 @@
       "title": "字幕样式条折叠",
       "impact": "样式条一行太长",
       "commits": [],
-      "note": "两版折叠都会让整条 22 个控件不渲染，已回退",
-      "status": "todo"
+      "note": "2026-12-09 核对：今天加的折叠组就实现这项 —— 字幕样式条默认一行（字体/字重/字号/颜色/文本框/对齐/锚点），描边、阴影、位置偏移各自 `Disclosure` 折叠（`crates/ui-egui/src/panels/text/captions.rs` 的 `group()`），9877 实机见 `text.captions.style.group.{outline,shadow,position}` 三个 id。",
+      "status": "done"
     },
     {
       "id": "D24",
@@ -290,8 +290,9 @@
       "title": "清 lint 债 3 处",
       "impact": "挡 cargo xtask ci",
       "commits": [],
-      "note": "commands.rs 认知复杂度、raw_settings.rs 两处",
-      "status": "todo"
+      "note": "2026-12-09：raw_settings.rs 两处（白平衡 match guard、is_set 布尔写法）与 commands.rs 的 file.import（循环体抽成 import_into + ImportGathered）都修掉，cargo clippy -p filmcraft-engine --all-targets -D warnings 归零，engine 1103 测试全过。",
+      "status": "done",
+      "commit": "HEAD"
     },
     {
       "id": "X1",
