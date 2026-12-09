@@ -191,13 +191,15 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 scope.values.set(palette);
             },
             |ui| {
+                // Option while dragging turns snapping off for that drag, as Premiere Pro's menus say it does.
+                let snap_now = shared.session.state.snapping && !ui.input(|i| i.modifiers.alt);
                 let timeline = Timeline::new(tl!("Timeline"), &mut model)
                     .automation_key("timeline")
                     .fit(fit)
                     // The ids scripts read a track's lock, output and mute switches by (timeline.track.V1.locked).
                     .switch_parts([(stack::LOCK, "locked"), (stack::OUTPUT, "enabled"), (stack::MUTE, "muted")])
                     .tool(timeline_tool(shared.ui.tool))
-                    .snap(shared.session.state.snapping)
+                    .snap(snap_now)
                     .linked_selection(shared.session.state.linked_selection)
                     .no_modifier_trims(prefs.trim.selection_tool_roll_ripple)
                     .follow(follow, shared.playback.playing)
