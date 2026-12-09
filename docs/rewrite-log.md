@@ -94,3 +94,9 @@
 - `keyboard_ui::` 8 passed / 4 failed。四条红的断言点分别是 `keyboard_ui.rs:146`（`Cmd+Right` 后 `start_of` 没变）、`:249`（面板循环里 `Shift+\``）、`:361`（`Cmd+Z` 后 clip 没回来）、`:386`（`Cmd+Z` 后 project 没恢复）。**全部落在修饰键组合上**，与 `unlink_ui` 的 `Cmd+L` 同因（kittest 的 `RawInput` 修饰键注入）。
 - `script_ui::` 56 passed / 4 failed，红在 `script_ui.rs:786`（Alt 套索复制行到另一个脚本）、`:261`（拖动脚本标签重排/ESC 复位）、`:514`（多行剪贴板粘贴）、`:540`（粘贴撤销）。这批和剪贴板状态、套索选区有关，**不能归到修饰键**，需要单独查。
 - 下一步优先级：script_ui 这四条最可能是真 bug（剪贴板/套索是 v0.21 里改动过的区域），先从 `:786` 的断言看起。
+
+### 23:55 修饰键问题定位到库的 synthetic input（Round 42）
+
+- `script_ui.rs:786`（Alt 套索复制）失败的断言是粘贴后行数，而上游代码里那一步是 `d.ok("ui.key", {"key":"C","command":true})` 再 `V`；`:514`/`:540` 同样走 `Cmd+V`。所以 script_ui 这四条与 keyboard_ui 那四条是**同一个修饰键问题**，不是脚本面板功能坏了。
+- 注入链：`Driver::key` → 控制通道 `ui.key` → `crates/ui-egui/src/control.rs:609` 的 `chord_request(p)` → `craft::automation::synthetic::input_method(...)`（在库 `/Volumes/T7/AITools/craft-libs/crates/automation/src/synthetic.rs`）。应用侧只把字符串交出去，解析和投递都在库。
+- 结论：32 红里 **8 条已确认是同一根因（库的 synthetic modifier 投递）**，真实产品 bug 目前只找到 `captions.add` 丢选择这一条（已修）。要修这个根因得进 craft-libs，属于推 rev 的事，超出本轮范围。
