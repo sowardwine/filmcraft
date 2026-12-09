@@ -72,6 +72,7 @@ impl FilmcraftApp {
             forms: Default::default(),
             mask_pen: None,
             mask_box: None,
+            pending_files_drop: None,
             eyedropper: Default::default(),
             graphics_tools: Default::default(),
             theme,

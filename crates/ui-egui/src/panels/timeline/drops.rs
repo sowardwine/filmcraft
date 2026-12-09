@@ -18,6 +18,7 @@ use crate::drag::DragPayload;
 use crate::panels::source_drag::SourceDrag;
 
 /// Where a drop is, as the hover and the release both report it.
+#[derive(Clone, Copy)]
 struct Spot {
     track: Option<LaneId>,
     new_track: Option<LaneKind>,
@@ -387,6 +388,13 @@ fn place_files(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, files: 
 fn place_browser_files(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, paths: &[std::path::PathBuf]) {
     let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
     let items = browser_items(app, ctx, &paths);
+    // Ask before files land on the Timeline (Settings ▸ Editing): the import already happened, so
+    // refusing costs nothing and the files stay in the project, ready to drag again.
+    if app.session.prefs.timeline.confirm_drop_to_timeline {
+        app.pending_files_drop = Some(crate::panels::timeline::drops::PendingFiles { items, spot: *spot });
+        app.ui.status = tlf!("{n} files are in the project; choose whether they also go on the Timeline", n = paths.len()).into();
+        return;
+    }
     place_imported(app, ctx, spot, &items);
 }
 
@@ -404,6 +412,41 @@ fn browser_items(app: &mut FilmcraftApp, ctx: &egui::Context, paths: &[String]) 
         }
     }
     items
+}
+
+/// Files the drop put in the project, waiting for the person to say whether they also go on the Timeline.
+#[derive(Clone)]
+pub(crate) struct PendingFiles {
+    items: Vec<ItemId>,
+    spot: Spot,
+}
+
+/// Shows the question a files drop asks when Settings ▸ Editing ▸ "Confirm before adding files to the Timeline" is on.
+pub(crate) fn pending_files_dialog(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+    let Some(pending) = app.pending_files_drop.clone() else { return };
+    let mut choice: Option<bool> = None;
+    egui::Window::new(tl!("Files dropped on the Timeline")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).show(
+        ui.ctx(),
+        |ui| {
+            ui.label(tlf!("{n} files are in the project. Add them to the Sequence too?", n = pending.items.len()));
+            ui.horizontal(|ui| {
+                if ui.button(tl!("Keep in Project")).clicked() {
+                    choice = Some(false);
+                }
+                if ui.button(tl!("Add to Sequence")).clicked() {
+                    choice = Some(true);
+                }
+            });
+        },
+    );
+    match choice {
+        Some(true) => {
+            place_imported(app, ui.ctx(), &pending.spot, &pending.items);
+            app.pending_files_drop = None;
+        }
+        Some(false) => app.pending_files_drop = None,
+        None => {}
+    }
 }
 
 /// Places `items` back to back from the drop, over the dropped-on row and its pair.

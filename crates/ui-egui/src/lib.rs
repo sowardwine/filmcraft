@@ -271,6 +271,8 @@ pub struct FilmcraftApp {
     /// The box tool in progress: a drag that creates a rectangle mask on release.
     #[allow(dead_code)]
     pub(crate) mask_box: Option<panels::masks::MaskBox>,
+    /// Files a drop put in the project, waiting for the confirm-before-Timeline question.
+    pub(crate) pending_files_drop: Option<panels::timeline::drops::PendingFiles>,
     /// The armed eyedropper.
     pub(crate) eyedropper: panels::eyedropper::EyedropperSession,
     /// The graphics tools' state.

@@ -22,7 +22,7 @@ use crate::panels::labels;
 use crate::state::Tool;
 
 mod clips;
-mod drops;
+pub(crate) mod drops;
 mod edits;
 mod empty;
 pub(super) mod lines;
@@ -243,6 +243,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         toolbar::after(app, ui.ctx(), toolbar);
         toolbar::settings(app, ui, &toolbar.settings);
     }
+    drops::pending_files_dialog(app, ui);
     if let Some(error) = &output.timecode_error {
         app.ui.status = craft::ui::runtime::env::Env::of(ui).words::<craft::timeline::ui::TimecodeWords>().message(error);
     }
