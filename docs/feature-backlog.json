@@ -94,7 +94,7 @@
       "commits": [
         "adcbe74e3"
       ],
-      "note": "字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去",
+      "note": "字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去\n\nRound 24 摸底：**库侧已经不缺**——`/Volumes/T7/AITools/craft-libs/crates/font-manager/src/picker.rs` 里有完整的 `FontPickerSettings { favorites, recent, recent_limit, sample_text }` 与 `note_recent()` / `set_favorite()`，搜索、收藏、最近使用、分类过滤、相似字体都在这个 picker 里。FilmCraft 侧现在只调 `FontPicker::new(tl!(\"Font\"), Bind::given(family), Catalog::global())`（`crates/ui-egui/src/panels/graphics/properties.rs:645`、`:653`），**没把 settings 传进去**，所以收藏和最近是空的。要接的是：把 `FontPickerSettings` 存进 prefs、每次选字体 `note_recent`、在 6 个调用点（`crates/ui-egui/src/panels/text.rs`、`crates/ui-egui/src/panels/graphics/properties.rs`、`crates/ui-egui/src/panels/graphics_templates.rs`、`crates/ui-egui/src/panels/effect_controls.rs`）传给它。备份的 `adcbe74e3` 是 633 行 / 14 文件，里面还带自建 `crates/ui-egui/src/font_picker.rs`（232 行）——上游既然已经把 picker 收进库，那 232 行就不该搬，只接 settings。",
       "status": "todo",
       "conflicts": 9
     },
