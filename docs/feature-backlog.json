@@ -189,8 +189,8 @@
       "commits": [
         "12cd693c6"
       ],
-      "note": "上游只有 effect_controls/values.rs 一处挂接；其余颜色控件（字幕/图形/标记）还没有",
-      "status": "todo",
+      "note": "备份实现 `12cd693c6`：吸管挂在每个颜色方框旁，点一下进入取色，点画面取值写回该控件。Round 23 判定 **blocked**：字幕那条已经用「方框右侧旁置按钮」绕过（G6，`c7a0b4f2e`/`7b84348f5`），但图形属性、标记属性、自定义调色板里的色块都是 craft-libs 的 `craft::color_ui::ui::ColorPopover`，它没有插槽能放额外按钮，要加就得改 `/Volumes/T7/AITools/craft-libs` 并推上游 rev（与本仓库 `default-rev` 同 wait 的 B5/C19 同一类阻塞）。备份提交里的实现能否直接搬，取决于 `12cd693c6` 当时是否已把那几个方框改成自绘——需要先看它的 diff 再判断。",
+      "status": "blocked",
       "conflicts": 7
     },
     {
