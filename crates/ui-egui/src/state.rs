@@ -389,6 +389,8 @@ pub struct RangeDraft {
 /// The colour parameter an armed eyedropper fills (`effects.setParam` arguments).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Eyedropper {
+    /// When set, the pick fills this caption track's colour (`captions.setStyle`) instead of an effect parameter.
+    pub caption: Option<u64>,
     pub clip: u64,
     pub effect: usize,
     pub param: String,
