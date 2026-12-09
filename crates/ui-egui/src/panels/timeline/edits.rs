@@ -161,6 +161,15 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
     match event {
         // a running drag is previewed, not applied
         EditEvent::Begin { .. } | EditEvent::Update { .. } | EditEvent::Cancel { .. } => {
+            match event {
+                EditEvent::Begin { .. } => app.ui.drag_track_delta = 0,
+                EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. }
+                    if *track_delta != 0 =>
+                {
+                    app.ui.drag_track_delta = *track_delta;
+                }
+                _ => {}
+            }
             return;
         }
         _ => {}
@@ -168,9 +177,11 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
     let Some(edit) = committed(event) else { return };
     match edit {
         ClipEdit::Move { clips, delta, track_delta, new_track, copy, insert, .. } => {
-            eprintln!("[move-probe] clips={:?} delta={} track_delta={} new_track={copy}", clips, delta.0, track_delta);
+            // A ClipLane reports `track_delta: 0` on its own; the row the preview showed comes from the
+            // drag's earlier frames, so a commit that lost the shift still lands where the drop pointed (G1).
+            let track_delta = if *track_delta == 0 { app.ui.drag_track_delta } else { *track_delta };
+            let track_delta = &track_delta;
             if *delta == Tick::ZERO && *track_delta == 0 && !*new_track {
-                eprintln!("[move-probe] early return");
                 return;
             }
             let (copy, insert) = (*copy, *insert);

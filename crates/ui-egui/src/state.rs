@@ -435,6 +435,11 @@ pub struct UiState {
     /// The saved code of the interface language (`i18n::LANGUAGES`).
     #[serde(default)]
     pub language: String,
+    /// The last non-zero track shift a clip drag reported while it ran. A `ClipLane` reports
+    /// `track_delta: 0` on the commit frame, so the drop reads this to land on the row the preview
+    /// already showed instead of springing back (G1).
+    #[serde(skip)]
+    pub drag_track_delta: i32,
     /// Add Tracks dialog draft.
     // Kept for readers not yet migrated: UiState::add_tracks; remove when they migrate
     #[serde(default)]
@@ -738,6 +743,7 @@ impl Default for UiState {
             marker_properties: None,
             markers_panel: Default::default(),
             language: "en".to_owned(),
+            drag_track_delta: 0,
             // Kept for the readers listed at these fields; remove when they migrate
             add_tracks: AddTracksDraft::default(),
             audio_gain: AudioGainDraft::default(),
