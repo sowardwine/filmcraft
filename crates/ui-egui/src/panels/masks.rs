@@ -267,11 +267,13 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
         return;
     }
     let Some(item) = app.session.active_sequence().and_then(|q| q.find_item(clip)).map(|(_, i)| i.clone()) else {
-        app.mask_box = None;
+        // the clip can be gone (deleted, undone): leave the tool armed but say why nothing draws
+        app.ui.status = tl!("The chosen clip is not in the open sequence").into();
         return;
     };
     let ph = app.session.playhead();
     if ph < item.start || ph >= item.end() {
+        app.ui.status = tl!("Move the playhead onto the clip to draw its mask").into();
         return;
     }
     let Some(frame) = crate::panels::monitor_view::frame_size(app, crate::panels::monitor::Which::Program) else { return };
