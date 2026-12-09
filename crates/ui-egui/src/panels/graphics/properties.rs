@@ -644,6 +644,7 @@ pub fn properties(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                                     Field::new(tl!("Font")).show(ui, |ui, _| {
                                         let out = FontPicker::new(tl!("Font"), Bind::given(family.clone()), Catalog::global())
                                             .automation_key("graphics.prop.font")
+                                            .settings(Bind::bound(&mut app.ui.font_picker))
                                             .show(ui);
                                         for event in out.edit.events {
                                             cx.edit("font", event.map(Value::from), json!(family));
