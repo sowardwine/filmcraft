@@ -380,6 +380,7 @@ pub(crate) fn template_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip:
                             let row = Field::new(label.clone()).show(ui, |ui, _| {
                                 craft::font_manager::picker::FontPicker::new(label.clone(), Bind::bound(&mut value), craft::font_catalog::Catalog::global())
                                     .automation_key(id.clone())
+                                    .settings(Bind::bound(&mut app.ui.font_picker))
                                     .show(ui)
                             });
                             if let Some(out) = row.inner {

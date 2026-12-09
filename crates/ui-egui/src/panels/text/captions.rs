@@ -19,8 +19,12 @@ use craft::ui::text::{FieldLook, TextField};
 use filmcraft_project::{CaptionAlign, CaptionAnchor, CaptionFormat};
 
 /// Shows the track font picker and returns a committed family.
-pub(super) fn font_picker(ui: &mut egui::Ui, font: &str) -> Option<String> {
-    FontPicker::new(tl!("Caption font"), Bind::given(font.to_owned()), Catalog::global()).automation_key("text.captions.style.font").show(ui).picked
+pub(super) fn font_picker(ui: &mut egui::Ui, font: &str, settings: &mut craft::font_manager::picker::FontPickerSettings) -> Option<String> {
+    FontPicker::new(tl!("Caption font"), Bind::given(font.to_owned()), Catalog::global())
+        .automation_key("text.captions.style.font")
+        .settings(Bind::bound(settings))
+        .show(ui)
+        .picked
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,7 +103,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 .fill_width()
                 .room_height(rect.height() * 0.5)
                 .scroll(craft::ui::contract::Scroll::vertical())
-                .show(ui, |ui, _| style_strip(ui, track, &styles, &mut footer_actions));
+                .show(ui, |ui, _| style_strip(ui, track, &styles, &mut footer_actions, &mut app.ui.font_picker));
         })
         .show(&mut child, |ui, _| {
             Bar::new(tl!("Caption tools"), BarKind::Tool).show(ui, |ui, _| {
@@ -407,11 +411,17 @@ fn style_menu(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &St
 }
 
 /// The track style controls, wrapping at the width of the panel.
-fn style_strip(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &StyleMenu, actions: &mut Vec<(String, Value)>) {
+fn style_strip(
+    ui: &mut egui::Ui,
+    tr: &filmcraft_project::CaptionTrack,
+    menu: &StyleMenu,
+    actions: &mut Vec<(String, Value)>,
+    settings: &mut craft::font_manager::picker::FontPickerSettings,
+) {
     let st = &tr.style;
     Bar::new(tl!("Caption style"), BarKind::Options).wrap().show(ui, |ui, _| {
         style_menu(ui, tr, menu, actions);
-        if let Some(font) = font_picker(ui, &st.font) {
+        if let Some(font) = font_picker(ui, &st.font, settings) {
             actions.push(("captions.setStyle".into(), json!({"track": tr.id.0, "font": font})));
         }
         let styles: Vec<Entry<String>> = Catalog::global().styles(&st.font).into_iter().map(|face| Entry::new(face.style.clone(), face.style)).collect();
