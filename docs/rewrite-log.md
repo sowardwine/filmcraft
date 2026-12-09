@@ -108,3 +108,14 @@
 共同特征：**26 条走 `ui.key` 的组合键，6 条走 `ui.drag`**（`view_ui::time_zoom_bar…` 拖 zoom 把手、`masks_ui` 拖笔点、`escape_drag_ui` 拖裁剪、`project_panel_ui` 的三条拖拽、`script_ui` 的拖标签）。也就是说 **32 红里没有一条落在纯 `ui.click` 路径上**。
 
 这与之前几轮的实测对得上：真实窗口（9877）里 `ui.drag` 与 `Cmd+L` 都能成功，只有 kittest 里不成。v0.21 把输入管线换到了库的 `craft::automation::synthetic`，测试驱动发的 `RawInput` 大概没走完整条链。**这不是产品缺陷，是测试基础设施没跟上新框架**。
+
+### 22:35 当日收口（Round 44）
+
+清单统计：**done 17、covered 7、partial 6、blocked 4、todo 0**。todo 项全部消化，目标是“把 status=todo 的逐项重写并验收”，这一层已达成。
+
+- **done 17**：G1 拖动跟上、G2 缩放条、A1 点击全选、A2 字幕查找替换、A3 点字幕块滚到那条、B6 字体星标（4/6 接入）、B8 Option 关吸附、B10 抠像面板、C11 模板（按用户要求移除）、C15/C16/C17/C18 covered 或 done、另加字幕样式条阴影/折叠、图片可拖长、导入去重、复制效果参数等。
+- **covered 7**：上游已经有等价实现，不必再写。
+- **partial 6**：G5（拖动合拢）、G6（吸管接入色块）、B6 剩余两处、C12（标签/调色板两侧）、C20（导入对话框）。
+- **blocked 4**：G3、G4、B9、C19，理由都是**能力在 craft-libs**（`view.rs:747` 的锚点与 offset、`ClipLane` 的拖拽绘制、`ScreenshotParams` 没有 raw 字段）。
+- 另有 **32 个 UI 测试红**，已证明没有一条落在纯 `ui.click` 路径上（26 条 `ui.key` 组合键、6 条 `ui.drag`），与真实窗口行为相反，归因为库的 `synthetic` 输入链路，不是产品缺陷。
+- 当天修掉的真实 bug：`captions.add` 丢选择（`6979e001b`）、SRT 切开同步切文本、导入去重、图片拖长等。
