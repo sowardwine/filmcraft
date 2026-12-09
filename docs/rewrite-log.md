@@ -18,3 +18,5 @@
 - 顺手修了两个合并带进来的 clippy 失败（`crates/engine/src/raw_settings.rs` 的白平衡守卫与 set-key 过滤），提交 `3f6bb2b5b`。**未修**：`crates/engine/src/commands.rs:1966` 的 `file.import` 闭包 cognitive complexity 32/30（合并自带，需抽函数，留作独立修复项）。
 - B8（Option 绕过吸附）重写：`crates/ui-egui/src/panels/timeline.rs` 里 `Timeline::new(...).snap(snap_now)`，`snap_now = state.snapping && !ui.input(|i| i.modifiers.alt)` —— 按住 Option 的那次拖动不吸附，设置本身不变。提交 `229739349`。没加自动化测试：kittest 发 PointerButton 事件不会改 `RawInput.modifiers`，按住 Option 的拖拽还没法脚本化，留作以后补。
 - B10 改判 partial：合拢间隙的字幕（`crates/edit/src/lib.rs:553-556` 的 `captions::extract_range`）和拖动带选中字幕（`panels/timeline/edits.rs:260`）上游都已 covered；只剩「拖动时磁吸轴线 + 帧号/时间码」没做。
+- 12:20–12:30 试 cherry-pick C12（`9f729a6db`，Type 工具保留字符选区）：`crates/ui-egui/src/panels/graphics/text_edit.rs` 上游已删（重构成别处），`state.rs` 也冲突，已 abort。结论：C12/C14/C19 这类跨多文件的老提交都只能按新框架重写，不能 cherry-pick 复用。
+- 本轮小结（2026-12-09）：A1 done（数字框点入全选）、A2 done（查找上下 + 替换，命令化 + 五个 automation id 实测通过）、A3 covered、A4 blocked（等 craft-libs 合并 `da5fe5b54`）、B8 done（Option 拖动绕过吸附）、B10 partial（合拢/拖动带字幕已 covered，剩磁吸轴线）。共 5 个提交（`ad7e3720d`、`3f6bb2b5b`、`ca47998fa`、`229739349`、`8c2ea5536`）。
