@@ -32,3 +32,10 @@
 - B5（遮罩框选 box）：评估**不能照搬** `3b3773116`。上游 v0.21 的 `crates/ui-egui/src/panels/masks.rs` 已重构为 `canvas_controls`（只编辑已选遮罩）+ `masks.add {shape}` 一键加形状，**没有** `effect_rows` 工具行，也**没有** `pen_overlay`/`box_overlay` 的宿主函数；要重写需要：`state::MaskBoxDraft`、工具行第四个按钮、monitor 上的框选 overlay（约 110 行，含 `clip_to_screen` 反解与 `MaskPath`/`center+size` 选择）、Esc/撤销语义、i18n。预计 2 小时以上。
 - C19（控制通道 raw RGBA 抓帧）：`85bf98188` 要在 `crates/ui-egui/src/capture.rs` 的 `Shot` 上加 `raw`/`quick` 并贯穿 `control::Outcome::Screenshot`，约 100 行 + 构建，预计 1.5 小时。
 - G3/G4 仍卡 craft-libs（`TimelineView` 的 `ScrollBarLook.thickness`、`ClipLane` 的拖动预览），本仓库改不动。
+
+## 2026-12-09 21:40 全量测试体检（Round 31）
+
+- `CRAFT_FONTS_DIR=… cargo test -p filmcraft-engine`：全绿。
+- `CRAFT_FONTS_DIR=… cargo test -p filmcraft-ui-egui --test it`：**676 passed / 32 failed / 4 ignored**（261 s）。昨天同一套在缺字体时是 666/39，字体接上后**没有任何 `No glyph` 报错**，所以这 32 个是真问题，不是环境。
+- 失败分布：`script_ui` 4、`keyboard_ui` 4、`unlink_ui` 3、`scripted` 3、`project_panel_ui` 3、`keyframes_ui` 2、`view_ui` 1、`transitions_ui` 1、`panels_ui` 1、`multicam_ui` 1、`menus_ui` 1 等。
+- 样本 `unlink_ui::cmd_l_keeps_the_selected_captions`（`crates/ui-egui/tests/it/unlink_ui.rs:130`）：`(d.item(v).link, d.item(a).link)` 期望 `(None, None)`，实际 `(Some(28), Some(28))`——**Cmd+L 之后两个 clip 的 link 还在**。该测试与实现都是上游 `b74f110ae`/`2aa5d8527` 带进来的，我们没改过，所以这不是本轮改动引入的回归，而是合版之后「引擎 unlink / 选中收窄」与测试期望还差一处。32 个失败里这类占了大多数，需单独一轮定位，逐条跑单测拿 panic 位置比一次全量更省时间。
