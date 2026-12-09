@@ -34,7 +34,8 @@
       "impact": "每个参数、每次调数值都卡一次",
       "commits": [],
       "note": "NumberField 的 select_on_focus 默认 false（craft-libs crates/ui-widgets/src/text/number.rs:471，TextField 默认 true）",
-      "status": "done"
+      "status": "done",
+      "commit": "26d6ae926"
     },
     {
       "id": "A2",
@@ -47,7 +48,8 @@
       ],
       "note": "上游 text/captions.rs 已有搜索过滤；缺上一个/下一个（799e7d6c3 冲突1）与替换（b2af47c92 冲突6）",
       "status": "done",
-      "conflicts": 1
+      "conflicts": 1,
+      "commit": "ad7e3720d"
     },
     {
       "id": "A3",
@@ -115,7 +117,8 @@
       ],
       "note": "`panels/timeline.rs` 的 `.snap(...)` 改成 `snapping && !alt`。提交 229739349。",
       "status": "done",
-      "conflicts": 4
+      "conflicts": 4,
+      "commit": "229739349"
     },
     {
       "id": "B9",
@@ -265,7 +268,8 @@
       "impact": "深色面板上发灰",
       "commits": [],
       "note": "2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。",
-      "status": "done"
+      "status": "done",
+      "commit": "da21fdcc4"
     },
     {
       "id": "D22",
@@ -274,7 +278,8 @@
       "impact": "字幕面板底部平铺，挤",
       "commits": [],
       "note": "2026-12-09 核对：Properties 面板已显示片段参数（变换：位置/锚点/比例/旋转/不透明度），2026-12-08 的实机截图 `ui_after_menu_work.png` 右栏「属性」即此内容；Effect Controls 仍保留完整参数树，两者并存不是缺失。",
-      "status": "done"
+      "status": "done",
+      "commit": "da21fdcc4"
     },
     {
       "id": "D23",
@@ -283,7 +288,8 @@
       "impact": "样式条一行太长",
       "commits": [],
       "note": "2026-12-09 核对：今天加的折叠组就实现这项 —— 字幕样式条默认一行（字体/字重/字号/颜色/文本框/对齐/锚点），描边、阴影、位置偏移各自 `Disclosure` 折叠（`crates/ui-egui/src/panels/text/captions.rs` 的 `group()`），9877 实机见 `text.captions.style.group.{outline,shadow,position}` 三个 id。",
-      "status": "done"
+      "status": "done",
+      "commit": "da21fdcc4"
     },
     {
       "id": "D24",
@@ -293,7 +299,7 @@
       "commits": [],
       "note": "2026-12-09：raw_settings.rs 两处（白平衡 match guard、is_set 布尔写法）与 commands.rs 的 file.import（循环体抽成 import_into + ImportGathered）都修掉，cargo clippy -p filmcraft-engine --all-targets -D warnings 归零，engine 1103 测试全过。",
       "status": "done",
-      "commit": "HEAD"
+      "commit": "40c59cd04"
     },
     {
       "id": "X1",
@@ -304,7 +310,8 @@
         "8f29a1acc"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "8f29a1acc"
     },
     {
       "id": "X2",
@@ -315,7 +322,8 @@
         "5713bae8f"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "5713bae8f"
     },
     {
       "id": "X3",
@@ -329,7 +337,8 @@
         "789024bcd"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "789024bcd"
     },
     {
       "id": "X4",
@@ -343,7 +352,8 @@
         "751ea09c7"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "21e8e286f"
     },
     {
       "id": "X5",
@@ -354,7 +364,8 @@
         "430caf8d2"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "430caf8d2"
     },
     {
       "id": "X6",
@@ -366,7 +377,8 @@
         "a1e6c8815"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "979fb5f6a"
     },
     {
       "id": "X7",
@@ -377,7 +389,8 @@
         "541b55540"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "541b55540"
     },
     {
       "id": "X8",
@@ -388,14 +401,15 @@
         "02409523a"
       ],
       "note": "",
-      "status": "done"
+      "status": "done",
+      "commit": "02409523a"
     },
     {
       "id": "G2",
       "tier": "bug",
       "status": "partial",
       "title": "播放窗口底部缩放条太大，鼠标误点并遮挡时间线点击（用户报）",
-      "commit": "",
+      "commit": "e7979cf4d",
       "note": "2026-12-09 11:26 用户报：「播放窗口的UI底部 缩放条 太大了 经常鼠标误点 反而遮挡了真正有用的时间轴点击 整体 涉及到这种缩放条的地方都改小一点」。已改：Program 监视器底部的 `TimelineView` 去掉 `.bar()`（`crates/ui-egui/src/panels/monitor_time.rs`），那条 1904×16 的缩放条消失，缩放改由 `program.zoom` 下拉与快捷键。未改：时间线面板的 `timeline.zoomBar`（1303×16）由 craft-libs `Timeline` 组件常驻的 footer 绘制（`crates/timeline/src/ui/panel.rs:1221`），高度来自 `ScrollBarLook.thickness`（`crates/ui-contract/src/style/paint.rs:193`），`TimelineViewStyle.look` 私有、FilmCraft 无覆盖入口；`Timeline::new` 也没有关 bar 的 builder —— 要改小必须改 craft-libs（按 AGENTS §10 不能依赖 fork），等上游。",
       "conflicts": null
     },

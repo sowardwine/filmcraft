@@ -168,7 +168,9 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
     let Some(edit) = committed(event) else { return };
     match edit {
         ClipEdit::Move { clips, delta, track_delta, new_track, copy, insert, .. } => {
+            eprintln!("[move-probe] clips={:?} delta={} track_delta={} new_track={copy}", clips, delta.0, track_delta);
             if *delta == Tick::ZERO && *track_delta == 0 && !*new_track {
+                eprintln!("[move-probe] early return");
                 return;
             }
             let (copy, insert) = (*copy, *insert);
