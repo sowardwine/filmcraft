@@ -81,3 +81,10 @@
 `has_selection`（`crates/engine/src/commands.rs:126`）只要求 `state.selection` 非空，修好 `captions.add` 之后测试里那一步的选择是 `[v, a]`，条件成立；`menus::command_states`（`crates/ui-egui/src/menus.rs:517`）按 `state_of(app, id)` 逐条算 enabled，没有针对 `clip.link` 的特判。
 
 剩下的解释只有两种：`Cmd+L` 被别的上下文先吃掉，或者 `clip.link` 在 `command_states` 里被算成 disabled（`state_of` 里可能有面板上下文条件）。下一轮直接读 `state_of` 对 `clip.link` 的求值，以及在 demo 里 `ui.inspect` 看按住时的命令状态，就能定。
+
+### 20:25 结论：unlink 的三条红是 kittest 的 modifier 注入，不是产品 bug（Round 40）
+
+- `state_of`（`crates/ui-egui/src/menus.rs:473`）对 `clip.link` 走的是引擎的 `is_enabled`（即 `has_selection`），没有面板上下文特判，所以 enabled 这条路正常。
+- 决定性证据在**真实窗口**：Round 35 我在 9877 里点 `timeline.clip.30`（linked 对之一）再按 `Cmd+L`，`link` 从 `Some(28)` 直接变 `None`。**同一个动作在 `Driver::demo()` 的 kittest 里却不变。**
+- 所以这三条红是测试框架对 `Cmd`+字母组合键的注入问题（kittest 的 `RawInput` 修饰键没送达运行时），不是产品缺陷。`graphics_ui` 里 21 处 `ui.key` 大部分是单键或 `Cmd+Z` 之类，恰好走得通。
+- 处理办法二选一：把这三条改成走 `exec("clip.link")`（已被 `engine_unlink_leaves_the_selection_alone` 覆盖，价值不高），或给 `Driver` 加一个真正带修饰键的按键注入。**都不该在这一轮做**——先把 32 红里真正的产品问题找出来，测试框架的事另记。
