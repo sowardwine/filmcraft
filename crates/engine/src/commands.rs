@@ -1978,86 +1978,15 @@ fn build() -> Vec<CommandSpec> {
                     let name = s.project.name.clone();
                     s.execute("file.newProject", json!({ "name": name }))?;
                 }
-                let mut ids = Vec::new();
-                let mut existing = Vec::new();
-                let mut errors = Vec::new();
-                let mut sequences = Vec::new();
-                let mut reports = Vec::new();
-                let mut image_sequences = Vec::new();
-                let mut preset_names = Vec::new();
                 // Image Sequence: each path is the first frame of a numbered still sequence. With
                 // Settings ▸ Media ▸ Import image sequences on, a single numbered still is detected.
                 let as_sequence = p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
                 let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
+                let mut gathered = ImportGathered::default();
                 for path in paths {
-                    // A project file merges natively, even when the Media Browser asks for image sequences.
-                    if crate::project_import::is_project_file(&path) {
-                        match crate::project_import::import(s, &path, bin) {
-                            Ok(r) => {
-                                sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
-                                reports.push(r);
-                            }
-                            Err(e) => errors.push(e.to_string()),
-                        }
-                        continue;
-                    }
-                    // a file the project already lists is not imported again
-                    if dedupe && let Some(item) = crate::media_browser::item_for_path(s, &path) {
-                        existing.push(item.0);
-                        continue;
-                    }
-                    if as_sequence || (detect && detect_image_sequence(s, &path)) {
-                        match import_image_sequence(s, &path, bin) {
-                            Ok((id, frames, missing)) => {
-                                ids.push(id.0);
-                                image_sequences.push(json!({"item": id.0, "frames": frames, "missing": missing}));
-                            }
-                            Err(e) => errors.push(format!("{path}: {e}")),
-                        }
-                        continue;
-                    }
-                    // Media files through the host's reader (no whole-file read) when it has one.
-                    let streamed = filmcraft_media::is_importable(std::path::Path::new(&path)) && s.services.reader(&path).is_some();
-                    let read = if streamed { Ok(Vec::new()) } else { s.services.read_file(&path) };
-                    match read {
-                        Ok(_) if streamed => match import_streamed(s, &path, bin) {
-                            Ok(id) => ids.push(id.0),
-                            Err(e) => errors.push(format!("{path}: {e}")),
-                        },
-                        Ok(b) => {
-                            if let Some(fmt) = crate::captions::detect(&path, &b) {
-                                match crate::captions::import(s, &path, &b, fmt, None, None) {
-                                    Ok(r) => reports.push(r),
-                                    Err(e) => errors.push(format!("{path}: {e}")),
-                                }
-                            } else if let Some(fmt) = crate::interchange::detect(&path, &b) {
-                                match crate::interchange::import(s, &path, &b, fmt, bin) {
-                                    Ok(r) => {
-                                        sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
-                                        reports.push(r);
-                                    }
-                                    Err(e) => errors.push(format!("{path}: {e}")),
-                                }
-                            } else if crate::presets::is_preset_file(std::path::Path::new(&path), &b) {
-                                match s.execute("presets.import", json!({"path": path})) {
-                                    Ok(r) => {
-                                        if let Some(arr) = r["imported"].as_array() {
-                                            preset_names.extend(arr.iter().filter_map(|v| v.as_str().map(str::to_string)));
-                                        }
-                                        reports.push(r);
-                                    }
-                                    Err(e) => errors.push(format!("{path}: {e}")),
-                                }
-                            } else {
-                                match import_bytes(s, &path, b.into(), bin) {
-                                    Ok(id) => ids.push(id.0),
-                                    Err(e) => errors.push(format!("{path}: {e}")),
-                                }
-                            }
-                        }
-                        Err(e) => errors.push(format!("{path}: {e}")),
-                    }
+                    import_into(s, &path, bin, as_sequence, detect, dedupe, &mut gathered);
                 }
+                let ImportGathered { ids, existing, mut errors, sequences, reports, image_sequences, preset_names } = gathered;
                 if ids.is_empty() && sequences.is_empty() && reports.is_empty() && !errors.is_empty() {
                     return Err(EngineError::Other(errors.join("; ")));
                 }
@@ -6038,4 +5967,89 @@ fn auto_save_dir(s: &Session) -> std::path::PathBuf {
 
 fn auto_save_name(s: &Session) -> String {
     s.path.as_deref().and_then(|p| std::path::Path::new(p).file_stem()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| s.project.name.clone())
+}
+
+/// What one `file.import` call gathered, path by path.
+#[derive(Default)]
+struct ImportGathered {
+    ids: Vec<u64>,
+    existing: Vec<u64>,
+    errors: Vec<String>,
+    sequences: Vec<Value>,
+    reports: Vec<Value>,
+    image_sequences: Vec<Value>,
+    preset_names: Vec<String>,
+}
+
+/// Import one path into `file.import`'s result: a project file merges, an existing file is reported instead of
+/// copied, an image sequence becomes one item, and anything else goes through the caption, interchange, preset or
+/// media readers.
+fn import_into(s: &mut Session, path: &str, bin: Option<filmcraft_project::BinId>, as_sequence: bool, detect: bool, dedupe: bool, out: &mut ImportGathered) {
+    // A project file merges natively, even when the Media Browser asks for image sequences.
+    if crate::project_import::is_project_file(path) {
+        match crate::project_import::import(s, path, bin) {
+            Ok(r) => {
+                out.sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
+                out.reports.push(r);
+            }
+            Err(e) => out.errors.push(e.to_string()),
+        }
+        return;
+    }
+    // a file the project already lists is not imported again
+    if dedupe && let Some(item) = crate::media_browser::item_for_path(s, path) {
+        out.existing.push(item.0);
+        return;
+    }
+    if as_sequence || (detect && detect_image_sequence(s, path)) {
+        match import_image_sequence(s, path, bin) {
+            Ok((id, frames, missing)) => {
+                out.ids.push(id.0);
+                out.image_sequences.push(json!({"item": id.0, "frames": frames, "missing": missing}));
+            }
+            Err(e) => out.errors.push(format!("{path}: {e}")),
+        }
+        return;
+    }
+    // Media files through the host's reader (no whole-file read) when it has one.
+    let streamed = filmcraft_media::is_importable(std::path::Path::new(path)) && s.services.reader(path).is_some();
+    let read = if streamed { Ok(Vec::new()) } else { s.services.read_file(path) };
+    match read {
+        Ok(_) if streamed => match import_streamed(s, path, bin) {
+            Ok(id) => out.ids.push(id.0),
+            Err(e) => out.errors.push(format!("{path}: {e}")),
+        },
+        Ok(b) => {
+            if let Some(fmt) = crate::captions::detect(path, &b) {
+                match crate::captions::import(s, path, &b, fmt, None, None) {
+                    Ok(r) => out.reports.push(r),
+                    Err(e) => out.errors.push(format!("{path}: {e}")),
+                }
+            } else if let Some(fmt) = crate::interchange::detect(path, &b) {
+                match crate::interchange::import(s, path, &b, fmt, bin) {
+                    Ok(r) => {
+                        out.sequences.extend(r["sequences"].as_array().cloned().unwrap_or_default());
+                        out.reports.push(r);
+                    }
+                    Err(e) => out.errors.push(format!("{path}: {e}")),
+                }
+            } else if crate::presets::is_preset_file(std::path::Path::new(path), &b) {
+                match s.execute("presets.import", json!({"path": path})) {
+                    Ok(r) => {
+                        if let Some(arr) = r["imported"].as_array() {
+                            out.preset_names.extend(arr.iter().filter_map(|v| v.as_str().map(str::to_string)));
+                        }
+                        out.reports.push(r);
+                    }
+                    Err(e) => out.errors.push(format!("{path}: {e}")),
+                }
+            } else {
+                match import_bytes(s, path, b.into(), bin) {
+                    Ok(id) => out.ids.push(id.0),
+                    Err(e) => out.errors.push(format!("{path}: {e}")),
+                }
+            }
+        }
+        Err(e) => out.errors.push(format!("{path}: {e}")),
+    }
 }
