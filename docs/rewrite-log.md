@@ -39,3 +39,9 @@
 - `CRAFT_FONTS_DIR=… cargo test -p filmcraft-ui-egui --test it`：**676 passed / 32 failed / 4 ignored**（261 s）。昨天同一套在缺字体时是 666/39，字体接上后**没有任何 `No glyph` 报错**，所以这 32 个是真问题，不是环境。
 - 失败分布：`script_ui` 4、`keyboard_ui` 4、`unlink_ui` 3、`scripted` 3、`project_panel_ui` 3、`keyframes_ui` 2、`view_ui` 1、`transitions_ui` 1、`panels_ui` 1、`multicam_ui` 1、`menus_ui` 1 等。
 - 样本 `unlink_ui::cmd_l_keeps_the_selected_captions`（`crates/ui-egui/tests/it/unlink_ui.rs:130`）：`(d.item(v).link, d.item(a).link)` 期望 `(None, None)`，实际 `(Some(28), Some(28))`——**Cmd+L 之后两个 clip 的 link 还在**。该测试与实现都是上游 `b74f110ae`/`2aa5d8527` 带进来的，我们没改过，所以这不是本轮改动引入的回归，而是合版之后「引擎 unlink / 选中收窄」与测试期望还差一处。32 个失败里这类占了大多数，需单独一轮定位，逐条跑单测拿 panic 位置比一次全量更省时间。
+
+### 21:55 补：unlink 系列的进一步定位（Round 32）
+
+- `clip.link` 的实现还在（`crates/engine/src/commands.rs:2692`），`Cmd+L` 也只绑它（全仓只有这一处），unlink 分支 `links.extend(i.link.take())` 逻辑完好。
+- 但测试里 `d.selection()` 先断言 `[v, a]` 通过、`Cmd+L` 也 `ok`，之后两个 clip 的 `link` 仍是 `Some(28)` —— 说明按键走了，`clip.link` 的 unlink 分支却没执行，或者执行在别的选中上。最像的原因是：字幕选择非空时（该测试先 `captions.select` 加了字幕）按键被字幕面板先吃掉，`Cmd+L` 没有落到时间线的 `clip.link`。
+- 这条要验证只需在 demo 里「选中 linked 对 + 加选一条字幕 + 按 Cmd+L」看 `link` 是否变化；本轮没时间，留给下一轮的第一件事。
