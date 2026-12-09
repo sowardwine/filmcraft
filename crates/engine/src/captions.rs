@@ -227,6 +227,47 @@ fn has_captions(s: &Session) -> std::result::Result<(), String> {
     if s.active_sequence().is_some_and(|q| q.caption_tracks.iter().any(|t| !t.captions.is_empty())) { Ok(()) } else { Err("there are no captions".into()) }
 }
 
+/// Steps to the previous or next caption whose text holds `find` and selects it, the way a find bar's Previous and
+/// Next do: Previous takes the last match before the playhead and Next the first one after it. Both wrap round unless
+/// `wrap` is false.
+fn find_step(s: &mut Session, p: &Value, forward: bool) -> Result<Value> {
+    let find = str_p(p, "find").ok_or_else(|| bad("captions.find", "need `find`"))?.to_string();
+    if find.is_empty() {
+        return Err(bad("captions.find", "`find` is empty"));
+    }
+    let case_sensitive = p.get("case_sensitive").and_then(Value::as_bool).unwrap_or(false);
+    let wrap = p.get("wrap").and_then(Value::as_bool).unwrap_or(true);
+    let seq = s.active_sequence().ok_or(EngineError::NoSequence)?;
+    let tracks: Vec<TrackId> = match p.get("track") {
+        Some(_) => track_param(s, p).into_iter().collect(),
+        None => seq.caption_tracks.iter().map(|t| t.id).collect(),
+    };
+    let at = s.playhead();
+    let mut hits: Vec<(filmcraft_time::Tick, ClipId)> = Vec::new();
+    for t in seq.caption_tracks.iter().filter(|t| tracks.contains(&t.id)) {
+        for c in &t.captions {
+            if filmcraft_project::caption::replace_text(&c.text, &find, "", case_sensitive).1 > 0 {
+                hits.push((c.start, c.id));
+            }
+        }
+    }
+    hits.sort_by_key(|(start, id)| (*start, id.0));
+    let pick = if forward {
+        hits.iter().find(|(start, _)| *start > at).or_else(|| wrap.then(|| hits.first()).flatten())
+    } else {
+        hits.iter().rev().find(|(start, _)| *start < at).or_else(|| wrap.then(|| hits.last()).flatten())
+    };
+    match pick {
+        Some((start, id)) => {
+            s.set_playhead(*start);
+            s.state.caption_selection = vec![*id];
+            s.state.selection.clear();
+            Ok(json!({"caption": id.0, "time": start.0, "matches": hits.len()}))
+        }
+        None => Ok(json!({"caption": null, "matches": hits.len()})),
+    }
+}
+
 /// The caption track named by `track` (id or "C1"…), else the first one.
 pub fn track_param(s: &Session, p: &Value) -> Option<TrackId> {
     let seq = s.active_sequence()?;
@@ -1009,6 +1050,24 @@ pub fn commands() -> Vec<CommandSpec> {
             s.state.selection.clear();
             Ok(json!({"time": start.0}))
         }),
+        spec(
+            "captions.findPrevious",
+            "Previous Caption Match",
+            &[],
+            None,
+            r#"{"find":str,"track"?:id|"C1","case_sensitive"?:bool=false,"wrap"?:bool=true}"#,
+            has_captions,
+            |s, p| find_step(s, p, false),
+        ),
+        spec(
+            "captions.findNext",
+            "Next Caption Match",
+            &[],
+            None,
+            r#"{"find":str,"track"?:id|"C1","case_sensitive"?:bool=false,"wrap"?:bool=true}"#,
+            has_captions,
+            |s, p| find_step(s, p, true),
+        ),
         spec("captions.next", "Go to Next Caption Segment", &["Sequence", "Captions"], Some("Cmd+Alt+Down"), "{}", has_captions, |s, _| step(s, true)),
         spec("captions.previous", "Go to Previous Caption Segment", &["Sequence", "Captions"], Some("Cmd+Alt+Up"), "{}", has_captions, |s, _| step(s, false)),
         spec("captions.showAll", "Show All Caption Tracks", &["Sequence", "Captions"], None, "{}", has_caption_track, |s, _| show_all(s, true)),
