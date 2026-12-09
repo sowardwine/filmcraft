@@ -288,6 +288,7 @@ fn preview_details(
                 .fixed_decimals(2)
                 .enabled(!busy)
                 .automation_key("export.range.start")
+                .select_on_focus()
                 .show(ui);
             NumberField::new(tl!("End"), Bind::bound(&mut end))
                 .range(0.0..=86_400.0)
@@ -295,6 +296,7 @@ fn preview_details(
                 .fixed_decimals(2)
                 .enabled(!busy)
                 .automation_key("export.range.end")
+                .select_on_focus()
                 .show(ui);
             // An emptied field keeps the last time.
             ex.custom_start = start.unwrap_or(ex.custom_start);

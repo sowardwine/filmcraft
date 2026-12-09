@@ -398,6 +398,7 @@ pub(crate) fn template_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip:
                                             .look(FieldLook::Inline)
                                             .unit(axis.to_uppercase())
                                             .automation_key(format!("{id}.{axis}"))
+                                            .select_on_focus()
                                             .show(ui);
                                         for event in &out.edit.events {
                                             send!(event, json!([values[0].unwrap_or_default(), values[1].unwrap_or_default()]));
@@ -507,6 +508,7 @@ fn frame_field(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId, merge: &
             .unit_kind(UnitKind::Frames)
             .range(0.0..=100_000.0)
             .automation_key(format!("graphics.{group}.{name}"))
+            .select_on_focus()
             .show(ui)
     });
     if let Some(out) = row.inner {

@@ -86,6 +86,7 @@ fn number(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId, it: &TrackIte
         .scrub_step(step)
         .fixed_decimals(decimals)
         .unit(unit.to_string())
+        .select_on_focus()
         .show(ui);
     let mut applied = it.effect(effect).is_some();
     for event in &out.edit.events {

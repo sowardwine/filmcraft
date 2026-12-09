@@ -221,6 +221,7 @@ impl Ctx<'_> {
             .fixed_decimals(decimals)
             .unit(unit.to_owned())
             .automation_key(format!("graphics.prop.{id}"))
+            .select_on_focus()
             .show(ui);
         for event in out.edit.events {
             self.edit(id, event.map(|value| json!(value.unwrap_or(current))), json!(current));

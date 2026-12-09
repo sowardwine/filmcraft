@@ -31,7 +31,7 @@ fn unlabelled(name: &str) -> Field<'static> {
 
 /// Shows `field` and returns the number it was edited to, for a stored number of another type or scale.
 fn edited(ui: &mut egui::Ui, field: NumberField<'_>) -> Option<f64> {
-    field.show(ui).value().copied().flatten()
+    field.select_on_focus().show(ui).value().copied().flatten()
 }
 
 fn select_reasons(

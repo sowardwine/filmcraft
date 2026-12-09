@@ -227,6 +227,7 @@ fn settings(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
                     .range(range)
                     .unit_kind(UnitKind::Pixels)
                     .automation_key(format!("script.settings.{key}"))
+                    .select_on_focus()
                     .show(ui);
                 if out.edit.value().is_some() {
                     let value = value.map(|value| value as f32);

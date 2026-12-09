@@ -547,6 +547,7 @@ fn footer(ui: &mut egui::Ui, actions: &Actions, st: &EssentialSound) {
                 // Production showed the level in the value colour with Clip Volume off too; it takes no edit then.
                 .read_only(!st.volume.on)
                 .automation_key("essentialSound.volume.levelDb.value")
+                .select_on_focus()
                 .show(ui);
             edits(actions, "volume.levelDb", field.edit.events.into_iter().filter_map(|event| event.filter_map(|value| value)), 1.0);
         });

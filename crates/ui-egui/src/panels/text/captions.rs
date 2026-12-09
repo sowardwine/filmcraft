@@ -428,6 +428,7 @@ fn style_strip(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &S
             .fixed_decimals(1)
             .unit("px")
             .automation_key("text.captions.style.size")
+            .select_on_focus()
             .show(ui);
         for event in &size.events {
             // a drag back to where it started is no edit (#5479)
@@ -537,6 +538,7 @@ fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
             .unit("px")
             .enabled(st.shadow)
             .automation_key(key)
+            .select_on_focus()
             .show(ui);
         for event in &field.events {
             if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
@@ -555,6 +557,7 @@ fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
         .unit("px")
         .enabled(st.shadow)
         .automation_key("text.captions.style.shadowSoftness")
+        .select_on_focus()
         .show(ui);
     for event in &soft.events {
         if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
@@ -592,6 +595,7 @@ fn offset_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
             .fixed_decimals(1)
             .unit("%")
             .automation_key(key)
+            .select_on_focus()
             .show(ui);
         for event in &field.events {
             if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
@@ -628,6 +632,7 @@ fn outline_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, act
         .unit("px")
         .enabled(enabled)
         .automation_key("text.captions.style.outlineWidth")
+        .select_on_focus()
         .show(ui);
     for event in &field.events {
         if let EditEvent::Commit { after: Some(after), .. } | EditEvent::Set { after: Some(after), .. } = event
