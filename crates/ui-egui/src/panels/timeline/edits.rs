@@ -186,9 +186,7 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
         EditEvent::Begin { .. } | EditEvent::Update { .. } | EditEvent::Cancel { .. } => {
             match event {
                 EditEvent::Begin { .. } => app.ui.drag_track_delta = 0,
-                EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. }
-                    if *track_delta != 0 =>
-                {
+                EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. } if *track_delta != 0 => {
                     app.ui.drag_track_delta = *track_delta;
                 }
                 _ => {}

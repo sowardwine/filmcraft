@@ -71,6 +71,7 @@ impl FilmcraftApp {
             history_prompt: None,
             forms: Default::default(),
             mask_pen: None,
+            mask_box: None,
             eyedropper: Default::default(),
             graphics_tools: Default::default(),
             theme,

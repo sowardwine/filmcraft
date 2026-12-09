@@ -8,12 +8,12 @@ use craft::font_manager::picker::FontPicker;
 use craft::timeline::{TimeFormat, ui::TimecodeField};
 use craft::ui::bars::{Bar, BarItem, BarItems, BarKind};
 use craft::ui::buttons::ToggleButton;
-use craft::ui::primitives::IconSpec;
 use craft::ui::contract::{Bind, CollectionEvent, Entry, Pad, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::display::Text;
 use craft::ui::layout_components::Stack;
 use craft::ui::list::{LeadAlign, LeadColumn, List, ListRow, RowEvent};
 use craft::ui::pickers::Select;
+use craft::ui::primitives::IconSpec;
 use craft::ui::style::SurfaceKind;
 use craft::ui::text::{FieldLook, TextField};
 use filmcraft_project::{CaptionAlign, CaptionAnchor, CaptionFormat};
@@ -301,8 +301,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             actions.extend(pending.borrow_mut().drain(..));
         });
     actions.extend(footer_actions);
-    let (special, actions): (Vec<_>, Vec<_>) =
-        actions.into_iter().partition(|(cmd, _)| cmd == OPEN_PRESET_SAVE || cmd == OPEN_CAPTION_EYEDROPPER);
+    let (special, actions): (Vec<_>, Vec<_>) = actions.into_iter().partition(|(cmd, _)| cmd == OPEN_PRESET_SAVE || cmd == OPEN_CAPTION_EYEDROPPER);
     for (cmd, p) in special {
         if cmd == OPEN_PRESET_SAVE {
             open_preset_save(app, ui.ctx(), p["track"].as_u64().unwrap_or_default());

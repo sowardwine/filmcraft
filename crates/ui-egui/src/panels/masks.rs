@@ -10,6 +10,7 @@
 //! (`program.mask.offset.0`) and expansion (`program.mask.offset.1`) handles, and a widget per
 //! roundable corner (`program.mask.widget.<i>`).
 
+use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use filmcraft_geom::Vec2;
 use filmcraft_project::{ClipId, EffectInstance, MaskPath, MaskVertex, TrackItem};
 use filmcraft_time::Tick;
@@ -36,6 +37,25 @@ pub(crate) fn start_pen(app: &mut FilmcraftApp, clip: ClipId, effect: usize) {
     tool.path_options(options);
     app.mask_pen = Some(MaskPen { clip, effect, tool });
     app.ui.status = tl!("Click in the Program monitor to place mask points (drag for curves); click the first point or press Enter to close").into();
+}
+
+/// The box tool: a drag over the picture that creates a rectangle mask on the chosen effect.
+#[derive(Debug)]
+pub(crate) struct MaskBox {
+    clip: ClipId,
+    effect: usize,
+}
+
+/// Arms the box tool for a mask on an effect (the pen and the box exclude each other).
+pub(crate) fn start_box(app: &mut FilmcraftApp, clip: ClipId, effect: usize) {
+    app.mask_pen = None;
+    app.mask_box = Some(MaskBox { clip, effect });
+    app.ui.status = tl!("Drag a rectangle in the Program monitor to keep just that area; Esc cancels").into();
+}
+
+/// Leaves the box tool (after the drag, or on Esc).
+pub(crate) fn end_box(app: &mut FilmcraftApp) {
+    app.mask_box = None;
 }
 
 /// Clip pixels to Program document points for the clip's Motion at `time`: square-pixel document coordinates
@@ -71,6 +91,11 @@ pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     use craft::ui::contract::{Bind, CanvasControl as _, CanvasLayer, Props as _, Show as _};
     use std::hash::{Hash, Hasher};
 
+    // the box tool owns the canvas while it is armed
+    if app.mask_box.is_some() {
+        box_overlay(app, ui);
+        return;
+    }
     // the pen wins: no mask is edited while one is drawn
     if app.mask_pen.is_some() {
         return;
@@ -231,6 +256,97 @@ pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
 }
 
 /// The pen tool while `app.mask_pen` is `Some`: the `ToolHost::run` candidate between the eyedropper and the graphics tools.
+/// The box tool: press, drag to the opposite corner, release — the clip's chosen effect gets a
+/// rectangle mask over that area. The picture outside dims, the box is dashed and labelled with its
+/// size in clip pixels; Esc cancels, and a drag under 4 px creates nothing.
+fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+    let Some((clip, effect)) = app.mask_box.as_ref().map(|b| (b.clip, b.effect)) else { return };
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.mask_box = None;
+        app.ui.status.clear();
+        return;
+    }
+    let Some(item) = app.session.active_sequence().and_then(|q| q.find_item(clip)).map(|(_, i)| i.clone()) else {
+        app.mask_box = None;
+        return;
+    };
+    let ph = app.session.playhead();
+    if ph < item.start || ph >= item.end() {
+        return;
+    }
+    let Some(frame) = crate::panels::monitor_view::frame_size(app, crate::panels::monitor::Which::Program) else { return };
+    let pic = ui.max_rect();
+    let resp = ui.interact(pic, egui::Id::new("mask-box"), Sense::click_and_drag());
+    app.auto.add("program.maskBox", pic, "Box mask");
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+    let from_id = egui::Id::new("mask-box-from");
+    let last_id = egui::Id::new("mask-box-last");
+    let at = |p: Pos2| p.clamp(pic.min, pic.max);
+    if resp.drag_started()
+        && let Some(p) = ui.input(|i| i.pointer.press_origin()).or_else(|| resp.interact_pointer_pos()).map(at)
+    {
+        ui.data_mut(|d| d.insert_temp(from_id, p));
+        ui.data_mut(|d| d.insert_temp(last_id, p));
+    }
+    if resp.dragged()
+        && let Some(p) = resp.interact_pointer_pos().map(at)
+    {
+        ui.data_mut(|d| d.insert_temp(last_id, p));
+    }
+    let from = ui.data(|d| d.get_temp::<Pos2>(from_id));
+    let last = ui.data(|d| d.get_temp::<Pos2>(last_id)).or(from);
+    let scale = (pic.width().max(1.0) / frame.0.max(1) as f32, pic.height().max(1.0) / frame.1.max(1) as f32);
+    let to_clip = |p: Pos2| Vec2::new(((p.x - pic.min.x) / scale.0) as f64, ((p.y - pic.min.y) / scale.1) as f64);
+    if let (Some(a), Some(b)) = (from, last) {
+        let r = Rect::from_two_pos(a, b).intersect(pic);
+        let painter = ui.painter().with_clip_rect(pic);
+        let dim = Color32::from_black_alpha(110);
+        for q in [
+            Rect::from_min_max(pic.min, pos2(pic.max.x, r.min.y)),
+            Rect::from_min_max(pos2(pic.min.x, r.max.y), pic.max),
+            Rect::from_min_max(pos2(pic.min.x, r.min.y), pos2(r.min.x, r.max.y)),
+            Rect::from_min_max(pos2(r.max.x, r.min.y), pos2(pic.max.x, r.max.y)),
+        ] {
+            if q.width() > 0.0 && q.height() > 0.0 {
+                painter.rect_filled(q, 0.0, dim);
+            }
+        }
+        painter.rect_stroke(r, 0.0, Stroke::new(1.5, Color32::from_rgb(0x5a, 0xb4, 0xff)), egui::StrokeKind::Middle);
+        let (p0, p1) = (to_clip(r.min), to_clip(r.max));
+        painter.text(
+            r.left_top() + vec2(0.0, -6.0),
+            Align2::LEFT_BOTTOM,
+            format!("{} × {}", (p1.x - p0.x).abs().round() as i64, (p1.y - p0.y).abs().round() as i64),
+            egui::FontId::proportional(11.0),
+            Color32::WHITE,
+        );
+    }
+    if resp.drag_stopped() {
+        let end = ui.input(|i| i.pointer.latest_pos()).map(at).or(last);
+        ui.data_mut(|d| {
+            d.remove::<Pos2>(from_id);
+            d.remove::<Pos2>(last_id);
+        });
+        let (Some(a), Some(b)) = (from, end) else { return };
+        let r = Rect::from_two_pos(a, b);
+        if r.width() < 4.0 || r.height() < 4.0 {
+            return;
+        }
+        let (p0, p1) = (to_clip(r.min), to_clip(r.max));
+        let center = [(p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0];
+        let size = [(p1.x - p0.x).abs(), (p1.y - p0.y).abs()];
+        app.mask_box = None;
+        let out = app.session.execute("masks.add", json!({"clip": clip.0, "effect": effect, "shape": "rectangle", "center": center, "size": size}));
+        if let Err(e) = out {
+            app.ui.status = e.to_string();
+        } else {
+            app.ui.status.clear();
+        }
+    }
+}
+
 pub(crate) fn pen_tool(app: &mut FilmcraftApp) -> Option<&mut craft::draw::ui::pen::PenTool> {
     app.mask_pen.as_mut().map(|pen| &mut pen.tool)
 }
@@ -434,6 +550,20 @@ pub(crate) fn mask_cell(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId,
                         end_pen(app);
                     } else {
                         start_pen(app, clip, idx);
+                    }
+                }
+                // the box tool: drag a rectangle over the picture to make a rectangle mask
+                let box_on = app.mask_box.as_ref().is_some_and(|b| b.clip == clip && b.effect == idx);
+                let button = ToggleButton::new(tl!("Drag a rectangle over the picture to keep just that area"), Bind::given(box_on))
+                    .icon(IconSpec::svg(IconId::new("rectangle")))
+                    .icon_only()
+                    .automation_key(format!("{base}.mask.box"))
+                    .show(ui);
+                if button.value().is_some() {
+                    if box_on {
+                        end_box(app);
+                    } else {
+                        start_box(app, clip, idx);
                     }
                 }
             });

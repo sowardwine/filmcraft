@@ -208,10 +208,7 @@ pub fn finish(app: &mut FilmcraftApp) {
 /// Write the picked `value` to the armed parameter, while the armed clip still has the effects it had when armed.
 fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {
     if let Some(track) = armed.caption {
-        let bytes: Vec<u8> = value
-            .iter()
-            .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
-            .collect();
+        let bytes: Vec<u8> = value.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
         if let Err(error) = app.session.execute("captions.setStyle", json!({"track": track, "color": bytes})) {
             app.ui.status = error.to_string();
         }

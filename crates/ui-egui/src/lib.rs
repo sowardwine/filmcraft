@@ -268,6 +268,9 @@ pub struct FilmcraftApp {
     /// The mask pen in progress.
     #[allow(dead_code)]
     pub(crate) mask_pen: Option<panels::masks::MaskPen>,
+    /// The box tool in progress: a drag that creates a rectangle mask on release.
+    #[allow(dead_code)]
+    pub(crate) mask_box: Option<panels::masks::MaskBox>,
     /// The armed eyedropper.
     pub(crate) eyedropper: panels::eyedropper::EyedropperSession,
     /// The graphics tools' state.
