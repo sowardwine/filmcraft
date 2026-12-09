@@ -168,7 +168,7 @@
       "commits": [
         "9f729a6db"
       ],
-      "note": "",
+      "note": "备份实现是 `9f729a6db`：`crates/ui-egui/src/state.rs` 记 `gfx_last_sel`（clip + layer + 字符区间），`crates/ui-egui/src/panels/graphics/text_edit.rs` 在编辑结束时保存选区，`crates/ui-egui/src/panels/graphics/properties.rs` 在 live edit 结束后回落到它，颜色/描边/字号/字距/样式按钮改走 `graphics.setCharStyle`，面板多一行「已选中 N 个字符」+「清除选区」。Round 21：`git cherry-pick -n 9f729a6db` 冲突 3 处且 `crates/ui-egui/src/panels/graphics/text_edit.rs` 是 **DU**（上游已删该文件）——不能直接 pick，要把「编辑结束时记住选区」移植到上游新的文本编辑实现，再改 properties 的回落。下一步：先在上游找 Text 工具编辑态入口与 `GfxEdit { clip, layer, anchor, caret }` 是否还在。",
       "status": "todo",
       "conflicts": 4
     },
