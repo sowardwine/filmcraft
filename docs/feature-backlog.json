@@ -131,7 +131,7 @@
       "commits": [
         "d1f136cf4"
       ],
-      "note": "",
+      "note": "备份实现 `d1f136cf4`（「box selection picks captions, and a mixed selection drags together」）：`crates/ui-egui/src/panels/timeline_captions.rs` 让字幕块参与框选、`crates/ui-egui/src/panels/timeline.rs` 的框选收集把字幕和画面 clip 合并、`crates/ui-egui/src/panels/timeline/layout.rs` 与 `crates/ui-egui/src/panels/timeline_hit.rs` 补命中，`crates/engine/src/commands.rs` 的 `timeline.move` 接受混合选择，另加两个集成测试（`crates/ui-egui/tests/timeline_caption_marquee_ui.rs` 139 行、`crates/ui-egui/tests/timeline_caption_drag_ui.rs` 178 行）与 `docs/control-protocol.md` 说明。\n\nRound 25 试 `git cherry-pick -n d1f136cf4`：冲突 8 个文件、15 个 hunk——`crates/engine/src/commands.rs`(9)、`crates/ui-egui/src/panels/timeline.rs`(3)、`crates/engine/src/timeline_move_tests.rs`(2)、`docs/control-protocol.md`(1)，另外 `crates/ui-egui/src/panels/timeline/interact.rs`、`layout.rs`、`timeline_captions.rs`、`timeline_hit.rs` 是 DU（上游删/改）。没有当场解，留给整轮时间；`git reset --hard` 已回到干净树（`1787456d3`）。下一次要做的话先看 `commands.rs` 那 9 个 hunk——`timeline.move` 的参数结构上游改过（多了 `linked`）。",
       "status": "todo",
       "conflicts": 8
     },
