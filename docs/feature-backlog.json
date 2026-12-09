@@ -1,5 +1,6 @@
 {
   "pinned": [
+    "G3",
     "G2",
     "B7",
     "B5",
@@ -396,6 +397,15 @@
       "title": "播放窗口底部缩放条太大，鼠标误点并遮挡时间线点击（用户报）",
       "commit": "",
       "note": "2026-12-09 11:26 用户报：「播放窗口的UI底部 缩放条 太大了 经常鼠标误点 反而遮挡了真正有用的时间轴点击 整体 涉及到这种缩放条的地方都改小一点」。已改：Program 监视器底部的 `TimelineView` 去掉 `.bar()`（`crates/ui-egui/src/panels/monitor_time.rs`），那条 1904×16 的缩放条消失，缩放改由 `program.zoom` 下拉与快捷键。未改：时间线面板的 `timeline.zoomBar`（1303×16）由 craft-libs `Timeline` 组件常驻的 footer 绘制（`crates/timeline/src/ui/panel.rs:1221`），高度来自 `ScrollBarLook.thickness`（`crates/ui-contract/src/style/paint.rs:193`），`TimelineViewStyle.look` 私有、FilmCraft 无覆盖入口；`Timeline::new` 也没有关 bar 的 builder —— 要改小必须改 craft-libs（按 AGENTS §10 不能依赖 fork），等上游。",
+      "conflicts": null
+    },
+    {
+      "id": "G3",
+      "tier": "bug",
+      "status": "todo",
+      "title": "Alt+滚轮在时间线任何位置都强制缩放（用户报，与 A4 的「统一缩放」相反）",
+      "commit": "",
+      "note": "2026-12-09 11:54 用户报：「bug：ALT缩放时间线 逻辑强制执行 不管鼠标在时间线什么位置 只要我按住了嗯嗯 alt + 滚轮 that is fuking wanna scale my timeline」。当前实现：craft-libs `crates/timeline/src/ui/view.rs:747` 的 `wheel()` 里 `(wheel.zooms || wheel.mods.alt) && wheel.scroll.y != 0` 就缩放，指针在时间线视图内（含 clip、轨道区、标尺）都会命中；FilmCraft 侧只在 `crates/ui-egui/src/panels/timeline.rs:180` 选 `WheelScroll::Time|Tracks`，没有按区域区分 Alt 行为。A4（12-04）当时要求的是「各处都能缩放」，与本次诉求相反 —— 需要按区域收敛：候选一：Alt+滚轮只在时间标尺/时间轴条上缩放，轨道区改纵向滚动；候选二：轨道区 Alt+滚轮改做「轨道高度」，缩放留给标尺；候选三：保持现状并把 Cmd+滚轮设为唯一的缩放入口。",
       "conflicts": null
     }
   ]
