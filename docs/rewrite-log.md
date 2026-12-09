@@ -73,3 +73,11 @@
 修掉 `captions.add` 丢选择（`6979e001b`）后重跑 `unlink_ui::`：**5 passed / 3 failed**。通过的里面 `engine_unlink_leaves_the_selection_alone`（走 `s.exec("clip.link")`）和 `the_clip_menu_unlink_of_a_grouped_pair…`（走菜单点击）都绿；三条红的全是 `d.ok("ui.key", {"key": "Cmd+L"})` 之后 link 没变。
 
 结论确定：**命令层和菜单路径都正常，断在 `ui.key` 的快捷键分发**。分发在 `crates/ui-egui/src/framework.rs:202` 的 `FrameInput::new(root).commands(commands)`——v0.21 把按键表交给运行时（craft 库）处理，应用侧只提供 `menus::command_states(app)` 与 `session.shortcuts.overrides_for_current()`。下一轮要么看运行时是怎么把 raw key 变成命令的（库侧），要么先确认别的 `ui.key` 测试（比如字幕面板的 Cmd+F）是不是也红——如果是，问题是通用的测试注入，而不是 `clip.link` 特有。
+
+### 20:45 补：ui.key 本身可用，问题专属 clip.link（Round 39）
+
+跑 `graphics_ui::`（该文件用了 21 处 `ui.key`）：**11 passed / 1 failed**（`type_tool_edit_style_and_move`）。所以运行时按键注入这条通路大体是通的，`unlink_ui` 那三条红不是"测试注入方式整体失效"。
+
+`has_selection`（`crates/engine/src/commands.rs:126`）只要求 `state.selection` 非空，修好 `captions.add` 之后测试里那一步的选择是 `[v, a]`，条件成立；`menus::command_states`（`crates/ui-egui/src/menus.rs:517`）按 `state_of(app, id)` 逐条算 enabled，没有针对 `clip.link` 的特判。
+
+剩下的解释只有两种：`Cmd+L` 被别的上下文先吃掉，或者 `clip.link` 在 `command_states` 里被算成 disabled（`state_of` 里可能有面板上下文条件）。下一轮直接读 `state_of` 对 `clip.link` 的求值，以及在 demo 里 `ui.inspect` 看按住时的命令状态，就能定。
