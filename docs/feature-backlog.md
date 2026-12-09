@@ -31,7 +31,9 @@ Round 18：找到正解，不是自绘 overlay。框架已有 canvas 工具机�
 | `B10` | 合拢间隙保留字幕 + 拖动磁吸轴线 | `0db9a65b3` | 两块上游已 covered：`crates/edit/src/lib.rs:553-556` 的 close_gap 已对未锁且 sync_lock 的字幕轨跑 `captions::extract_range`（sequence.closeGap 走同一函数）；拖动带字幕已由 `crates/ui-egui/src/panels/timeline/edits.rs:260` 的 `ids.extend(state.caption_selection…)` 实现。剩「拖动时磁吸轴线 + 帧号/时间码」未做，源自 0db9a65b3 的 UI 部分。 |
 | `C12` | Type 工具编辑后保留选区 | `9f729a6db` |  |
 | `C19` | 控制通道抓 raw RGBA 帧 | `85bf98188` |  |
-| `C20` | 拖入文件前先问要不要落到时间线 | `95513fc15` | **偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b("timeline.confirmDropToTimeline", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。 |
+| `C20` | 拖入文件前先问要不要落到时间线 | `95513fc15` | **偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b("timeline.confirmDropToTimeline", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。
+
+Round 19 方案：落点分支在 `crates/ui-egui/src/panels/timeline/drops.rs` 的 `DragPayload::Files(paths)`（预览 `files_placeholder` 已就绪）。做法：松开时若 `prefs.timeline.confirm_drop_to_timeline` 为真，先 `file.import {paths, bin}`（只进项目），再弹一个两按钮对话框——「只导入」/「同时放到时间线」；后者按现有 `timeline.place` 路径落轨，前者只留下项目里的条目。对话框用现有的对话框容器（`crates/ui-egui/src/panels/dialogs/` 下已有可复用的布局），偏好为假时保持现在的直接落轨。 |
 | `C14` | 每个颜色控件都有吸管 | `12cd693c6` | 上游只有 effect_controls/values.rs 一处挂接；其余颜色控件（字幕/图形/标记）还没有 |
 | `B9` | 框选能选字幕 + 混合选择一起拖 | `d1f136cf4` |  |
 | `B6` | 字体中文 + 收藏 + 按界面语言候选 | `adcbe74e3` | 字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去 |
