@@ -62,3 +62,8 @@
 3. 但 `captions.add` 之后 `selection` 变成 `[]`——`captions.add` 会清空剪辑选择（`crates/engine/src/captions.rs` 里 `captions.select` 的 `add` 分支不清，但 `captions.add` 自己的路径清了）。而 `captions.select` 的 `add`/`toggle` 分支确实保留 clip 选择（`crates/engine/src/captions.rs:1030-1040`）。
 
 所以测试里 `ui.key Cmd+L` 之后 link 没变，最可能是**按键没路由到 `clip.link`**，而不是命令坏了：`d.ok("ui.key", ...)` 只证明事件送达，不证明命令执行。下一轮从 `crates/ui-egui/src/menus.rs` 的快捷键分派查起（`Cmd+L` 在全仓只绑 `clip.link`），重点看当字幕选择非空或焦点在别处时 `execute_with_links` 是否被跳过。
+
+### 21:50 收尾（Round 36）
+
+- 快捷键分派没查到：`crates/ui-egui/src/` 里 `wants_keyboard_input` 只有 `keyframe_curve.rs` 一处，`app/input.rs` 也没有 `shortcut` 字样，说明 v0.21 的按键路由搬到了别处（很可能在 `menus.rs` 的 `CommandRef`/`accelerator` 或者 craft 库的 `ShortcutRegistry`）。下一轮用 `grep -rn "Shortcut::new\|accelerator"` 在 `crates/ui-egui/src/` 与 `/Volumes/T7/AITools/craft-libs/crates/*/src/` 里找入口，别再按老目录猜。
+- 顺手确认一个真 bug：**`captions.add` 之后剪辑选择被清空**（实测点击 clip 30 → `[30, 29]`，`captions.add` 后变 `[]`）。用户加一条字幕不该丢正在选的片段，这条要修；它与 unlink 测试失败也有关系（测试在 `captions.add` 之后再选 clip，掩盖了它）。
