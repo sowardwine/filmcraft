@@ -157,6 +157,29 @@ fn split_captions(seq: Option<&Sequence>, ids: impl IntoIterator<Item = u64>) ->
     ids.into_iter().partition(|id| !seq.is_some_and(|s| is_caption(s, *id)))
 }
 
+/// G5: the nearest neighbour edge within a quarter second, so a dragged clip closes the gap it is dropped beside
+/// instead of leaving a sliver. The clip itself and the clips of its own move are the only ones skipped by id.
+fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Tick) -> Tick {
+    const NEAR: f64 = 0.25;
+    let Some(track) = seq.track(tid) else { return at };
+    let mut best = at;
+    let mut best_d = Tick::from_seconds_f64(NEAR);
+    let at_end = at + duration;
+    for other in track.items.iter().filter(|o| o.id.0 != clip) {
+        for edge in [other.start, other.start + other.duration] {
+            // The leading edge of this clip, or its trailing edge: whichever lands nearer a neighbour's edge wins.
+            for (here, landed) in [(at, edge), (at_end, edge - duration)] {
+                let d = if here > edge { here - edge } else { edge - here };
+                if d < best_d && landed >= Tick::ZERO {
+                    best_d = d;
+                    best = landed;
+                }
+            }
+        }
+    }
+    best
+}
+
 fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
     match event {
         // a running drag is previewed, not applied
@@ -202,7 +225,9 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                     .filter_map(|c| {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
                         let to = if *new_track { json!("new") } else { json!(shift_track(seq, tid, *track_delta).unwrap_or(tid).0) };
-                        Some(json!({"clip": c, "track": to, "time": (it.start + *delta).max(Tick::ZERO).0}))
+                        // G5: a drop that lands close to a neighbour's edge closes the gap instead of leaving one.
+                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration);
+                        Some(json!({"clip": c, "track": to, "time": at.0}))
                     })
                     .collect();
                 (moves, caption_ids)
