@@ -111,8 +111,8 @@
       "commits": [
         "76f19b94d"
       ],
-      "note": "",
-      "status": "todo",
+      "note": "`panels/timeline.rs` 的 `.snap(...)` 改成 `snapping && !alt`。提交 229739349。",
+      "status": "done",
       "conflicts": 4
     },
     {
@@ -135,8 +135,8 @@
       "commits": [
         "0db9a65b3"
       ],
-      "note": "",
-      "status": "todo",
+      "note": "两块上游已 covered：`crates/edit/src/lib.rs:553-556` 的 close_gap 已对未锁且 sync_lock 的字幕轨跑 `captions::extract_range`（sequence.closeGap 走同一函数）；拖动带字幕已由 `crates/ui-egui/src/panels/timeline/edits.rs:260` 的 `ids.extend(state.caption_selection…)` 实现。剩「拖动时磁吸轴线 + 帧号/时间码」未做，源自 0db9a65b3 的 UI 部分。",
+      "status": "partial",
       "conflicts": 4
     },
     {
