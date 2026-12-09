@@ -5,3 +5,14 @@
 - 今晚最后状态：`cc2d17625` 已提交 A2 的五控件（Previous/Next/Replace with/Replace Selected/Replace All + 列表 reveal 接线），`cargo check` 通过；因 `text.captions.findPrev` 等 automation id 没注册，刚把 `app.auto.add` 换成 `app.auto.add_response`，release 构建在 `/tmp/build_a2b.log` 跑着（约 11 分钟）。
 - 明天开机先做：① 看 `/tmp/build_a2b.log` 是否 Finished，没有就重跑 `CRAFT_FONTS_DIR=/Volumes/T7/AITools/craft-fonts cargo build --release -p filmcraft`；② 重启 9877：`FILMCRAFT_CONTROL_TOKEN=$(cat /tmp/fc_token3.txt) ./target/release/filmcraft --control 9877 --demo`，打开 Text ▸ 字幕页，用 `text.captions.*` 的 id 点验证（别再用估算坐标，上次误点右侧面板）；③ 通了就 `scripts/backlog.py done A2`，接 A3（时间线点字幕块 → `app.ui.caption_reveal`，列表侧已接好，只缺点击侧）、A4、B5–B10、C12–C14、C19–C20，按 conflicts 升序。
 - `G1`（拖入时间线片段无法自由移动）四组实测均能拖动，未复现；等等用户给具体轨/条件，代码侧先按「无回归」处理。
+
+## 2026-12-09 10:20 恢复（goal round 2）
+
+- 昨晚关机后重启，`/tmp/build_a2b.log` 已随 /tmp 清空；release 二进制仍是 12-08 18:56 的（不含 `add_response` 改动），今天第一件事是重建。
+- 本日计划：A2 验证 → A3（`caption_reveal` 的点击侧）→ A4（Alt+滚轮统一缩放）→ B5–B10 → C12–C14、C19–C20。
+- 10:20–11:30 恢复后：重建二进制（`/tmp/build_a2c.log` 10:28 完成）；A2 的五个控件在 `Bar::show` 闭包内注册 automation id 失效，已把整块移到闭包外 `ui.horizontal(...)`（`cargo check` 通过，`/tmp/build_a2d.log` 重建中）。
+- A3 判为 covered：实机点第 5 条字幕块（`timeline.caption.900016`），播放头到 `5329075752000`、该条高亮，列表侧 `caption_at(ph)` 驱动 reveal。
+- A4 判为 blocked：修复在 craft-libs fork `da5fe5b54`，钉的 rev `316c7d8ab` 不含；按仓库规则不能改成依赖 fork。
+- 11:40–13:30 A2 改走命令：新增引擎命令 `captions.findPrevious` / `captions.findNext`（`{"find":str,"track"?,"case_sensitive"?:bool,"wrap"?:bool}`，按字幕 start 相对播放头步进、默认环绕，命中后 `set_playhead` + `captions.select`）；字幕面板的上一/下一/替换选中/替换全部四个按钮改用 `BarItem::new(CommandRef::with_params(...))` �� `.automation_key(...)`，Replace with 输入框改用 `TextField::new(...).automation_key("text.captions.replaceWith")` —— 这样 automation key 由组件自己写进 access 树，`ui.elements` 才看得见。`cargo check` 通过，`/tmp/build_a2e.log` 构建中。
+- 13:40 起验证通过：搜索「起点」后 Next 把播放头从 0 带到 1.96 s，再点一步到 7.97 s（跳过不含匹配的第 2 条），Previous 回到 1.96 s；Replace All 把「第一章 起点」「第三章 起点」改成「开端」，中间那条未动。五��控件的 automation id（`text.captions.findPrevious/findNext/replaceWith/replaceSelected/replaceAll`）都在 `ui.elements` 里。提交 `ad7e3720d`，backlog A2 → done。
+- 顺手修了两个合并带进来的 clippy 失败（`crates/engine/src/raw_settings.rs` 的白平衡守卫与 set-key 过滤），提交 `3f6bb2b5b`。**未修**：`crates/engine/src/commands.rs:1966` 的 `file.import` 闭包 cognitive complexity 32/30（合并自带，需抽函数，留作独立修复项）。

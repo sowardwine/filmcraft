@@ -1,9 +1,5 @@
 {
   "pinned": [
-    "G1",
-    "A2",
-    "A3",
-    "A4",
     "B7",
     "B5",
     "B8",
@@ -14,7 +10,10 @@
     "C14",
     "B9",
     "B6",
-    "C13"
+    "C13",
+    "G1",
+    "A3",
+    "A4"
   ],
   "items": [
     {
@@ -45,7 +44,7 @@
         "799e7d6c3"
       ],
       "note": "上游 text/captions.rs 已有搜索过滤；缺上一个/下一个（799e7d6c3 冲突1）与替换（b2af47c92 冲突6）",
-      "status": "todo",
+      "status": "done",
       "conflicts": 1
     },
     {
@@ -56,8 +55,8 @@
       "commits": [
         "93f1a81cd"
       ],
-      "note": "panels/text/captions.rs 的 List::reveal 没接",
-      "status": "todo"
+      "note": "上游已用「点击字幕块=播放头 + caption_at(ph) → List::reveal」实现：实机点第 5 条，播放头到 5329075752000、该条高亮；列表侧 reveal 由 caption_at 驱动。",
+      "status": "covered"
     },
     {
       "id": "A4",
@@ -65,8 +64,8 @@
       "title": "Alt+滚轮统一缩放",
       "impact": "缩放要挑空白处",
       "commits": [],
-      "note": "指针在时间轴内且按 Alt 只做缩放，不看下面有没有 clip",
-      "status": "todo"
+      "note": "修复在 craft-libs fork fix/alt-wheel-zooms-over-clip @ da5fe5b54（split_at 里 Alt+wheel 只留给缩放接收者），上游 craft-libs main 未合并；FilmCraft 钉的是 316c7d8ab（不含）。按 AGENTS §10 只能等上游合并后统一换 rev，不能在 app 里改成依赖 fork。",
+      "status": "blocked"
     },
     {
       "id": "B5",
