@@ -24,3 +24,11 @@
 - 12:00–13:15 对账与 lint 债：`file.import` 的循环体抽成 `import_into(&mut Session, path, bin, as_sequence, detect, dedupe, &mut ImportGathered)`，闭包只剩遍历（`crates/engine/src/commands.rs`），clippy `-D warnings` 归零、engine 1103 测试全过 → D24 done（提交 `40c59cd04`）。D21/D22/D23 按实机证据核对后标 done（`da21fdcc4`）。
 - 13:00 试 B5（遮罩 box 工具，备份提交 `3b3773116`，208 行 / 6 文件）：cherry-pick 在 `crates/ui-egui/src/panels/masks.rs`（4 处）、`state.rs`（3 处）、`icons.rs`（DU）、`docs/gaps.md` 冲突。冲突本质是上游 v0.21 也重写了 masks（新增 tracking 控件、roundable corner widgets），整块覆盖会删掉上游功能 → abort。**结论：B5 按新框架重写，只加 box 拖拽，不动上游其它 mask 控件**。上游现状：`crates/ui-egui/src/panels/masks.rs` 只有 ellipse / rectangle 两个创建按钮（`masks.rs:413`），rectangle 生成默认大小、拖顶点调整；没有「拖一次画出一个矩形」的 box 工具。
 - 12:00–14:05 G1（跨轨拖动回弹）定位：引擎侧正常（`timeline.move` 直接调用能把 clip 15→16）。UI 侧复现了故障形态 —— 把 V2 行的 clip 拖到 V1 行，松开后它**画**在 V1 行（rect y 750）但数据里仍在 track 16，视觉与数据分离；首次一次跨轨拖动成功后，后续拖动都不再提交。下一步查 `edits.rs:206` 的提交路径与 `shift_track` / 框架 `resolve_move` 的索引顺序是否相反。
+
+## 2026-12-09 13:05–16:00（Round 9–10）
+
+- G6（字幕吸管）：`7b84348f5` 代码，`5529537cb` 文档；`Eyedropper` 新增 `caption: Option<u64>`，`apply()` 分写 `captions.setStyle`，字幕样式条色块右侧加按钮。状态 partial —— 取色写值要真人点 Program 画面。
+- B7（源面板拖范围到时间线）：判 **covered**（`c3b7e6342`）。证据：`crates/ui-contract/src/runtime/drag.rs:748 cross_window_pointer` 由 `crates/ui-contract/src/runtime/pointer.rs:385` 在指针读取时接管，`crates/ui-panels/src/docking/cross_window.rs:17` 也用它；应用层只提供 `DragPayload::Source` 和 `DragPreview`。旧 `ea379e1c1` 的 DragOrigin/DragLink 已被框架取代。
+- B5（遮罩框选 box）：评估**不能照搬** `3b3773116`。上游 v0.21 的 `crates/ui-egui/src/panels/masks.rs` 已重构为 `canvas_controls`（只编辑已选遮罩）+ `masks.add {shape}` 一键加形状，**没有** `effect_rows` 工具行，也**没有** `pen_overlay`/`box_overlay` 的宿主函数；要重写需要：`state::MaskBoxDraft`、工具行第四个按钮、monitor 上的框选 overlay（约 110 行，含 `clip_to_screen` 反解与 `MaskPath`/`center+size` 选择）、Esc/撤销语义、i18n。预计 2 小时以上。
+- C19（控制通道 raw RGBA 抓帧）：`85bf98188` 要在 `crates/ui-egui/src/capture.rs` 的 `Shot` 上加 `raw`/`quick` 并贯穿 `control::Outcome::Screenshot`，约 100 行 + 构建，预计 1.5 小时。
+- G3/G4 仍卡 craft-libs（`TimelineView` 的 `ScrollBarLook.thickness`、`ClipLane` 的拖动预览），本仓库改不动。
