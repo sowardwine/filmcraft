@@ -418,7 +418,14 @@ fn place_files(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, files: 
     if paths.is_empty() {
         return;
     }
+    let count = paths.len();
     let items = app.import_paths(ctx, paths);
+    // Ask before files land on the Timeline (Settings ▸ Editing), the same question a Media Browser drop asks.
+    if app.session.prefs.timeline.confirm_drop_to_timeline {
+        app.pending_files_drop = Some(PendingFiles { items, spot: *spot });
+        app.ui.status = tlf!("{n} files are in the project; choose whether they also go on the Timeline", n = count).into();
+        return;
+    }
     place_imported(app, ctx, spot, &items);
 }
 
