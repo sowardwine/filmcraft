@@ -261,6 +261,19 @@ impl FilmcraftApp {
         self.dock_focus = focus;
     }
 
+    /// Brings `kind`'s tab to the front of its docked group when playback moves to it, so a group that
+    /// holds both monitors shows the picture being played. The key focus stays where it was.
+    pub(crate) fn raise_panel(&mut self, kind: PanelKind) {
+        if self.ui.dock.is_visible(kind) || tab_group(&self.ui.dock, kind).is_none() {
+            return;
+        }
+        let focus = self.dock_focus;
+        if let Err(error) = self.apply_dock(Action::activate(kind)) {
+            log::warn!("could not bring {kind:?} to the front: {error}");
+        }
+        self.dock_focus = focus;
+    }
+
     fn apply_dock_all(&mut self, actions: Vec<Action<PanelKind>>) -> Result<(), String> {
         let mut layout = self.ui.dock.clone();
         let mut relocating = false;

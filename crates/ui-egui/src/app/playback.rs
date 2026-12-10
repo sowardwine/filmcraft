@@ -53,6 +53,8 @@ impl FilmcraftApp {
         self.playback.anchor_time = -1.0; // set when the preroll ends
         self.playback.smooth_playhead = None;
         self.playback.preroll = Some(-1.0);
+        // A group holding both monitors shows the Program picture while the Timeline plays.
+        self.raise_panel(crate::dock::PanelKind::Program);
         self.playback.preroll_ready = false;
         if let Some(a) = self.audio.as_mut() {
             a.stop();

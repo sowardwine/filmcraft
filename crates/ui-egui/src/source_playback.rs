@@ -92,6 +92,8 @@ impl FilmcraftApp {
         let end = stop.unwrap_or(if looping { range.end() } else { view.end });
         self.stop();
         self.stop_source();
+        // A group holding both monitors shows the Source picture while it plays.
+        self.raise_panel(crate::dock::PanelKind::Source);
         let mut time = start.unwrap_or(self.session.state.source_playhead);
         // forward from the end (or before a looped range) starts over; backward runs from where it is
         if start.is_none() && speed > 0.0 && (time < first || time >= view.rate.snap(Tick(end.0.saturating_sub(view.rate.frame_duration().0))).max(first)) {
