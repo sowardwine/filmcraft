@@ -257,6 +257,7 @@ pub(crate) const CLIP_MENU: &[&[(&str, &str)]] = &[
         ("Fit to frame", "clip.fitToFrame"),
         ("Fill frame", "clip.fillFrame"),
     ],
+    &[("Replace With Clip ▸ From Bin", "clip.replaceFromBin")],
     &[("Reveal in Project", "clip.revealInProject"), ("Join Through Edits", "sequence.joinThroughEdits")],
 ];
 
