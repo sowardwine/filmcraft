@@ -103,7 +103,7 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 |---|---|---|---|
 | `D21` | 参数面板文字不是纯白 | — | 2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。 \| 2026-12-10 13:44 复查：`properties.rs` 的 `row()` 已把 `noninteractive/inactive/hovered.fg_stroke` 设成纯白（提交 2cceacd09），但参数名由 `Field::new(label)` 的 `SideLabel` 绘制、不受这三个 stroke 影响，实机截图里「位置/比例/缩放宽度」仍是灰的。`Field::new` 只收 `craft::ui::runtime::env::Label`，不收 `RichText`，改不动颜色；正确修法在 craft-libs 的 SideLabel（或给 Field 一个标签颜色参数），归 blocked-on-library。 |
 
-## ✅ 已完成（14）
+## ✅ 已完成（15）
 
 - ~~`G1` 拖入时间线的片段无法自由移动（用户报，未复现）~~ — 
 - ~~`A1` 数字输入框点击自动全选~~ — 
@@ -118,4 +118,5 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 - ~~`X3` 空格播放跟随监视器（4 个提交重写）~~ — ebc417b94 a4bcbc451 f17f19c7c 789024bcd
 - ~~`X4` 菜单行宽 / 右侧快捷键 / 勾选独立列 / 面板菜单向上翻~~ — 21e8e286f 4a590a9db 09ecb59f6 751ea09c7
 - ~~`X5` 字幕切开时同步切文本~~ — 430caf8d2
+- ~~`X7` Alt 拖拽替换片段素材~~ — 541b55540
 - ~~`X8` 图片素材可拖长（静帧无上限）~~ — 02409523a
