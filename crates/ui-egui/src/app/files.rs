@@ -49,7 +49,7 @@ fn import_picked(app: &mut FilmcraftApp, picked: Picked, bin: Option<Value>) {
         return;
     }
     let bin = bin.unwrap_or_else(|| json!(app.import_bin().0));
-    let r = app.session.execute("file.import", json!({"paths": paths, "bin": bin})).map_err(|e| e.to_string());
+    let r = app.session.execute("file.import", json!({"paths": paths, "bin": bin, "dedupe": true})).map_err(|e| e.to_string());
     if let Ok(v) = &r {
         if let Some(errs) = v.get("errors").and_then(Value::as_array)
             && !errs.is_empty()
@@ -63,6 +63,15 @@ fn import_picked(app: &mut FilmcraftApp, picked: Picked, bin: Option<Value>) {
             }
             app.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
         }
+    }
+    if let Ok(v) = &r
+        && let Some(existing) = v.get("existing").and_then(Value::as_array)
+        && !existing.is_empty()
+    {
+        // The files are already in the project: show them instead of adding a second copy.
+        let items: Vec<u64> = existing.iter().filter_map(Value::as_u64).collect();
+        app.session.state.project_selection = items.iter().map(|i| filmcraft_project::ItemId(*i)).collect();
+        app.ui.status = tlf!("Already in the project: {n}", n = items.len());
     }
     report(app, r);
 }

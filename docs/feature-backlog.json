@@ -391,9 +391,9 @@
    "commits": [
     "541b55540"
    ],
-   "note": " | 2026-12-09 18:34 用户复测：「按住 alt 拖动素材替换时间线保留全部效果 没有实现」。查明：`541b55540` 的 UI 改动在 `crates/ui-egui/src/panels/timeline/interact.rs`（+70），v0.21 上游重构后该文件已不存在，`grep -rln replaceFromBin crates/ui-egui/src` 为空 —— 手势与预览整段丢失；`crates/ui-egui/tests/it/alt_replace_ui.rs` 还在但 `main.rs` 里没有 `mod alt_replace_ui;`，测试从未编译。已把 `mod alt_replace_ui;` 补回 `main.rs`。下一步：把 Alt 替换移植到 `crates/ui-egui/src/panels/timeline/drops.rs`，用该测试验收。",
-   "status": "todo",
-   "commit": "541b55540"
+   "note": " | 2026-12-09 18:34 用户复测：「按住 alt 拖动素材替换时间线保留全部效果 没有实现」。查明：`541b55540` 的 UI 改动在 `crates/ui-egui/src/panels/timeline/interact.rs`（+70），v0.21 上游重构后该文件已不存在，`grep -rln replaceFromBin crates/ui-egui/src` 为空 —— 手势与预览整段丢失；`crates/ui-egui/tests/it/alt_replace_ui.rs` 还在但 `main.rs` 里没有 `mod alt_replace_ui;`，测试从未编译。已把 `mod alt_replace_ui;` 补回 `main.rs`。下一步：把 Alt 替换移植到 `crates/ui-egui/src/panels/timeline/drops.rs`，用该测试验收。 | 2026-12-10 12:58 重写：`drops.rs` 加 `alt_target`（悬停行的 clip 覆盖指针时命中）、`item_preview` 命中时给 `dropPreview.replace` band、`apply` 命中时走 `clip.replaceFromBin`；引擎 `replace.rs` 补 `it.duration = duration`（原来替换时长会被新素材夹短）。测试 `alt_replace_ui.rs` 现在验引擎路径并通过；**手势本身未在测试里驱动**——本版 Project 行拖到 clip 上会被时间线当成自己的 trim 手势、Alt 到不了 release，这条留实机截图验收。",
+   "status": "partial",
+   "commit": "2cceacd09"
   },
   {
    "id": "X8",
