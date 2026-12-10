@@ -555,12 +555,14 @@ pub(crate) fn mask_cell(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId,
                 }
                 // the box tool: drag a rectangle over the picture to make a rectangle mask
                 let box_on = app.mask_box.as_ref().is_some_and(|b| b.clip == clip && b.effect == idx);
-                let button = ToggleButton::new(tl!("Drag a rectangle over the picture to keep just that area"), Bind::given(box_on))
-                    .icon(IconSpec::svg(IconId::new("rectangle")))
-                    .icon_only()
+                if IconButton::new(IconId::new("rectangle"))
+                    .label(tl!("Drag a rectangle over the picture to keep just that area").to_string())
+                    .tooltip(tl!("Drag a rectangle over the picture to keep just that area"))
                     .automation_key(format!("{base}.mask.box"))
-                    .show(ui);
-                if button.value().is_some() {
+                    .show(ui)
+                    .clicks
+                    > 0
+                {
                     if box_on {
                         end_box(app);
                     } else {
