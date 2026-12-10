@@ -565,8 +565,8 @@ pub(crate) fn mask_cell(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId,
                 {
                     if box_on {
                         end_box(app);
-                    } else {
-                        start_box(app, clip, idx);
+                    } else if let Err(err) = app.session.execute("masks.add", json!({"clip": clip.0, "effect": idx, "shape": "rectangle"})) {
+                        app.ui.status = err.to_string();
                     }
                 }
             });
