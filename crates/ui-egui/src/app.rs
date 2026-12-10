@@ -55,6 +55,7 @@ impl FilmcraftApp {
             pending_relink: None,
             pending_import: Vec::new(),
             offer_recovery,
+            drop_replace: std::cell::Cell::new(None),
             control: None,
             resizes: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]

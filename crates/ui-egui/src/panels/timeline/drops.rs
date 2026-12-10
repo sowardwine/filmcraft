@@ -144,7 +144,22 @@ fn spans(app: &FilmcraftApp, seq: &Sequence, item: ItemId, source: Option<Source
     (dur, source.map_or(TimeRange::new(Tick::ZERO, dur), |s| s.range))
 }
 
-fn item_preview(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, source: Option<SourceDrag>) -> Option<DropPreview> {
+/// The clip an Option/Alt drop would replace: the one under the pointer on the hovered row, with the range it covers.
+/// Replacing keeps the clip's place, duration, effects, keyframes and markers, so the preview is its own outline.
+fn alt_target(seq: &Sequence, spot: &Spot) -> Option<(LaneId, ClipId, TimeRange)> {
+    let tid = TrackId(spot.track?.0);
+    let track = seq.track(tid)?;
+    track.items.iter().find_map(|it| {
+        let end = it.start + it.duration;
+        (it.start <= spot.at && spot.at < end).then(|| (LaneId(tid.0), it.id, TimeRange::new(it.start, it.duration)))
+    })
+}
+
+fn item_preview(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, source: Option<SourceDrag>, alt: bool) -> Option<DropPreview> {
+    // Option/Alt over a clip replaces its media where it stands, so the preview is that clip's own range.
+    if alt && let Some((tid, _, range)) = alt_target(seq, spot) {
+        return Some(DropPreview::Bands(vec![DropBand::new(range, "dropPreview.replace".to_string()).track(tid)]));
+    }
     let dest = destination(app, seq, spot, item, source)?;
     let (dur, range) = spans(app, seq, item, source);
     let lanes = app.session.placement_lanes(item, range, source.is_none_or(|s| s.video), source.is_none_or(|s| s.audio));
@@ -241,9 +256,11 @@ pub(crate) fn rule(app: &FilmcraftApp) -> impl Fn(&DropHover<'_, DragPayload>) -
     move |hover| {
         let seq = app.session.active_sequence()?;
         let spot = Spot::of_hover(hover);
+        let alt_now = hover.mods.alt;
+        app.drop_replace.set(alt_now.then(|| alt_target(seq, &spot)).flatten().map(|(_, clip, _)| clip));
         match hover.payload {
-            DragPayload::Item(items) => item_preview(app, seq, &spot, *items.first()?, None),
-            DragPayload::Source(source) => item_preview(app, seq, &spot, source.item, Some(*source)),
+            DragPayload::Item(items) => item_preview(app, seq, &spot, *items.first()?, None, hover.mods.alt),
+            DragPayload::Source(source) => item_preview(app, seq, &spot, source.item, Some(*source), hover.mods.alt),
             DragPayload::Template(_) => template_preview(app, seq, &spot),
             DragPayload::Effect(effect) => effect_preview(app, seq, &spot, effect),
             DragPayload::Files(paths) if !paths.is_empty() => Some(files_placeholder(seq, &spot, paths.len())),
@@ -280,9 +297,19 @@ pub(crate) fn files_rule(app: &FilmcraftApp) -> impl Fn(&DropHover<'_, OsFiles>)
 /// Runs a released drop: places items, sources and OS files, applies templates and effects.
 pub(crate) fn apply(app: &mut FilmcraftApp, ctx: &egui::Context, drop: &TimelineDrop<Arc<dyn Any + Send + Sync>>) {
     let spot = Spot::of_drop(drop);
+    // the release can arrive without the modifiers the hover saw, so read the key as well
+    let alt = drop.mods.alt || ctx.input(|i| i.modifiers.alt) || app.drop_replace.get().is_some();
     if let Some(payload) = drop.payload.downcast_ref::<DragPayload>() {
         match payload {
-            DragPayload::Item(items) => place_items(app, ctx, &spot, items, None),
+            DragPayload::Item(items) => {
+                // Option/Alt over a clip replaces its media where it stands instead of adding another clip.
+                let target = alt.then(|| app.session.active_sequence().and_then(|seq| alt_target(seq, &spot))).flatten();
+                if let Some((_, clip, _)) = target.or_else(|| app.drop_replace.get().map(|c| (LaneId(0), c, TimeRange::new(Tick::ZERO, Tick::ZERO)))) {
+                    replace_items(app, ctx, clip, items);
+                    return;
+                }
+                place_items(app, ctx, &spot, items, None)
+            }
             DragPayload::Source(source) => place_items(app, ctx, &spot, &[source.item], Some(*source)),
             DragPayload::Template(template) => apply_template(app, &spot, template),
             DragPayload::Effect(effect) => apply_effect(app, &spot, effect),
@@ -299,6 +326,18 @@ fn fail(app: &mut FilmcraftApp, e: impl ToString) {
 }
 
 /// Places the dropped items as one edit: several selected items go back to back.
+/// Replaces the media of `clip` with each dropped item, keeping its place, duration, effects, keyframes and the
+/// transitions around it — they hang off the clip, not off its media.
+fn replace_items(app: &mut FilmcraftApp, ctx: &egui::Context, clip: ClipId, items: &[ItemId]) {
+    for item in items {
+        let params = json!({ "clips": [clip.0], "item": item.0 });
+        if let Err(e) = crate::panels::clip_mismatch::execute(app, ctx, "clip.replaceFromBin", params) {
+            fail(app, e);
+            return;
+        }
+    }
+}
+
 fn place_items(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, items: &[ItemId], source: Option<SourceDrag>) {
     let Some(first) = items.first() else { return };
     let params = {

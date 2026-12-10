@@ -233,6 +233,9 @@ pub struct FilmcraftApp {
     pub(crate) pending_import: Vec<(u64, filmcraft_project::BinId)>,
     /// Whether the startup recovery offer is still to be shown.
     pub(crate) offer_recovery: bool,
+    /// The clip the last hovering drop would replace (Option/Alt over it): a release arrives on a later
+    /// frame, when the keys are gone, so the drop keeps the answer the hover gave.
+    pub(crate) drop_replace: std::cell::Cell<Option<filmcraft_project::ClipId>>,
     /// The control channel the automation interface serves.
     pub(crate) control: Option<craft::automation::ControlChannel>,
     /// The `ui.resize` requests waiting for the window to present a frame at their size.

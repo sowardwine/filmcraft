@@ -55,6 +55,8 @@ pub(super) fn replace_with(s: &mut Session, p: &Value, how: Replace) -> Result<V
                 continue;
             }
             let Some((_, it)) = q.find_item_mut(*c) else { continue };
+            // replacing the media keeps the clip's place on the Timeline, so its length stays
+            let duration = it.duration;
             let src_in = match how {
                 // the Source monitor frame lines up with the sequence playhead (reverse-aware)
                 Replace::MatchFrame => src_ph - (it.moving_source_time_at(ph) - it.source_in),
@@ -77,6 +79,7 @@ pub(super) fn replace_with(s: &mut Session, p: &Value, how: Replace) -> Result<V
             it.source_in = src_in;
             it.frame_hold = None;
             it.multicam = None;
+            it.duration = duration;
             if kind == TrackKind::Audio {
                 it.source_channels = src_channels.clone();
             }
