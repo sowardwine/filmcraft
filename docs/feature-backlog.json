@@ -270,8 +270,8 @@
    "title": "参数面板文字不是纯白",
    "impact": "深色面板上发灰",
    "commits": [],
-   "note": "2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。",
-   "status": "done",
+   "note": "2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。 | 2026-12-10 13:44 复查：`properties.rs` 的 `row()` 已把 `noninteractive/inactive/hovered.fg_stroke` 设成纯白（提交 2cceacd09），但参数名由 `Field::new(label)` 的 `SideLabel` 绘制、不受这三个 stroke 影响，实机截图里「位置/比例/缩放宽度」仍是灰的。`Field::new` 只收 `craft::ui::runtime::env::Label`，不收 `RichText`，改不动颜色；正确修法在 craft-libs 的 SideLabel（或给 Field 一个标签颜色参数），归 blocked-on-library。",
+   "status": "partial",
    "commit": "da21fdcc4"
   },
   {

@@ -97,14 +97,19 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 | `C17` | 窗口菜单移到另一显示器 | `6c0d3453c` | 用户 2026-12-08 判定上游/系统已具备，不做（上游 menus.rs 里没有 Move to Display 命令，实现是我们 6c0d3453c 加的；按用户决定不再移植） |
 | `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd |
 
-## ✅ 已完成（15）
+## D 档 · 待改（1）
+
+| id | 项 | 提交 | 备注 |
+|---|---|---|---|
+| `D21` | 参数面板文字不是纯白 | — | 2026-12-09 核对：参数行里参数名用弱化色、值用正文色（`crates/ui-egui/src/panels/effect_controls` 的 rows 走 palette.text.weak / text.strong），实机截图（Effect Controls 的「位置/比例/旋转/锚点/不透明度」）参数名是灰白、数值纯白，符合「不是纯白」。 \| 2026-12-10 13:44 复查：`properties.rs` 的 `row()` 已把 `noninteractive/inactive/hovered.fg_stroke` 设成纯白（提交 2cceacd09），但参数名由 `Field::new(label)` 的 `SideLabel` 绘制、不受这三个 stroke 影响，实机截图里「位置/比例/缩放宽度」仍是灰的。`Field::new` 只收 `craft::ui::runtime::env::Label`，不收 `RichText`，改不动颜色；正确修法在 craft-libs 的 SideLabel（或给 Field 一个标签颜色参数），归 blocked-on-library。 |
+
+## ✅ 已完成（14）
 
 - ~~`G1` 拖入时间线的片段无法自由移动（用户报，未复现）~~ — 
 - ~~`A1` 数字输入框点击自动全选~~ — 
 - ~~`A2` 字幕查找上下 + 替换~~ — b2af47c92 799e7d6c3
 - ~~`B8` Option 绕过吸附 / 拖完粘住~~ — 76f19b94d
 - ~~`C11` 文本模板：广播数据图形 + 八个模板~~ — 7078cd9dc 0cb1eac4a
-- ~~`D21` 参数面板文字不是纯白~~ — 
 - ~~`D22` 参数控件并进「属性」面板~~ — 
 - ~~`D23` 字幕样式条折叠~~ — 
 - ~~`D24` 清 lint 债 3 处~~ — 
