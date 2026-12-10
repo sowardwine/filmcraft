@@ -206,3 +206,33 @@ set_env = { RUST_MIN_STACK = "8388608" }
 
 # BEGIN port-kit framework patch
 # END port-kit framework patch
+
+# FilmCraft pins storytold/craft-libs at a rev; these point every craft crate at a local checkout so
+# the wheel/monitor fixes under review here build without waiting for a release.
+[patch."https://github.com/storytold/craft-libs"]
+craft = { path = "/Volumes/T7/AITools/craft-libs/crates/craft" }
+craft-aaf = { path = "/Volumes/T7/AITools/craft-libs/crates/aaf" }
+craft-audio = { path = "/Volumes/T7/AITools/craft-libs/crates/audio" }
+craft-behavior = { path = "/Volumes/T7/AITools/craft-libs/crates/behavior" }
+craft-captions = { path = "/Volumes/T7/AITools/craft-libs/crates/captions" }
+craft-cfb = { path = "/Volumes/T7/AITools/craft-libs/crates/cfb" }
+craft-docpath = { path = "/Volumes/T7/AITools/craft-libs/crates/docpath" }
+craft-dpx = { path = "/Volumes/T7/AITools/craft-libs/crates/dpx" }
+craft-exr = { path = "/Volumes/T7/AITools/craft-libs/crates/exr" }
+craft-fcproj-format = { path = "/Volumes/T7/AITools/craft-libs/crates/fcproj-format" }
+craft-font-catalog = { path = "/Volumes/T7/AITools/craft-libs/crates/font-catalog" }
+craft-hdr = { path = "/Volumes/T7/AITools/craft-libs/crates/hdr" }
+craft-media = { path = "/Volumes/T7/AITools/craft-libs/crates/media" }
+craft-media-source = { path = "/Volumes/T7/AITools/craft-libs/crates/media-source" }
+craft-psd = { path = "/Volumes/T7/AITools/craft-libs/crates/psd" }
+craft-raw = { path = "/Volumes/T7/AITools/craft-libs/crates/raw" }
+craft-sniff = { path = "/Volumes/T7/AITools/craft-libs/crates/sniff" }
+craft-tga = { path = "/Volumes/T7/AITools/craft-libs/crates/tga" }
+craft-theme = { path = "/Volumes/T7/AITools/craft-libs/crates/theme" }
+craft-tiff = { path = "/Volumes/T7/AITools/craft-libs/crates/tiff" }
+craft-time = { path = "/Volumes/T7/AITools/craft-libs/crates/time" }
+craft-timeline = { path = "/Volumes/T7/AITools/craft-libs/crates/timeline" }
+craft-ui = { path = "/Volumes/T7/AITools/craft-libs/crates/ui" }
+craft-update = { path = "/Volumes/T7/AITools/craft-libs/crates/update" }
+craft-video = { path = "/Volumes/T7/AITools/craft-libs/crates/video" }
+craft-y4m = { path = "/Volumes/T7/AITools/craft-libs/crates/y4m" }
