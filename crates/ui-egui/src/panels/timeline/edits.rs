@@ -189,6 +189,16 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                 EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. } if *track_delta != 0 => {
                     app.ui.drag_track_delta = *track_delta;
                 }
+                // A trim shows the length it would leave while the edge is still moving, so the drag can be read
+                // without letting go; the commit below applies it, over its neighbour.
+                EditEvent::Update { value: ClipEdit::Trim { clip, edge, delta, .. }, .. } => {
+                    let shown = app.session.active_sequence().and_then(|seq| seq.find_item(filmcraft_project::ClipId(clip.0)).map(|(_, it)| it));
+                    if let Some(it) = shown {
+                        let after = if matches!(edge, ClipEdge::In) { it.duration - *delta } else { it.duration + *delta };
+                        let seconds = after.0 as f64 / 254_016_000_000.0;
+                        app.ui.trim_preview = Some(format!("{seconds:.2} s"));
+                    }
+                }
                 _ => {}
             }
             return;
