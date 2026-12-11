@@ -71,6 +71,10 @@ fn import_picked(app: &mut FilmcraftApp, picked: Picked, bin: Option<Value>) {
         // The files are already in the project: show them instead of adding a second copy.
         let items: Vec<u64> = existing.iter().filter_map(Value::as_u64).collect();
         app.session.state.project_selection = items.iter().map(|i| filmcraft_project::ItemId(*i)).collect();
+        // The bin holding them opens too, so the selection is on screen where the editor looks.
+        if let Some(first) = items.first() {
+            app.reveal_in_project(filmcraft_project::ItemId(*first));
+        }
         app.ui.status = tlf!("Already in the project: {n}", n = items.len());
     }
     report(app, r);

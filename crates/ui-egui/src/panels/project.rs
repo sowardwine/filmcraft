@@ -891,7 +891,7 @@ fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, panel: Panel) {
     let zone = DropZone::new(ui.layer_id(), out.response.rect);
     if let Some(paths) = zone_target::<DragPayload, _>(ui, ui.scope_id().with(("project-files-drop", prefix.as_str())), zone, &FilesTarget(out.response.rect)) {
         let bin = shown_bin_of(app, panel).0;
-        actions.push(("mediaBrowser.import".into(), json!({"paths": paths, "bin": bin, "includeProjects": false})));
+        actions.push(("mediaBrowser.import".into(), json!({"paths": paths, "bin": bin, "includeProjects": false, "dedupe": true})));
     }
     match panel {
         // the settings are the preferences', written through the events
