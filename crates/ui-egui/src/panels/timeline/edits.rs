@@ -159,8 +159,13 @@ fn split_captions(seq: Option<&Sequence>, ids: impl IntoIterator<Item = u64>) ->
 
 /// G5: the nearest neighbour edge within a quarter second, so a dragged clip closes the gap it is dropped beside
 /// instead of leaving a sliver. The clip itself and the clips of its own move are the only ones skipped by id.
-fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Tick) -> Tick {
+fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Tick, snap: bool) -> Tick {
     const NEAR: f64 = 0.25;
+    // Only while snapping is on: a drag that lands a hair away from a neighbour keeps its own place otherwise,
+    // instead of springing onto the neighbour's edge after the drop.
+    if !snap {
+        return at;
+    }
     let Some(track) = seq.track(tid) else { return at };
     let mut best = at;
     let mut best_d = Tick::from_seconds_f64(NEAR);
@@ -234,7 +239,7 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
                         let to = if *new_track { json!("new") } else { json!(shift_track(seq, tid, *track_delta).unwrap_or(tid).0) };
                         // G5: a drop that lands close to a neighbour's edge closes the gap instead of leaving one.
-                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration);
+                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration, app.session.state.snapping);
                         Some(json!({"clip": c, "track": to, "time": at.0}))
                     })
                     .collect();
