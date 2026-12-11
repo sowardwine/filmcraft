@@ -247,7 +247,10 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             }
             let caption = app.session.active_sequence().is_some_and(|seq| is_caption(seq, clip.0));
             if caption {
-                exec(app, "captions.trim", json!({"caption": clip.0, "edge": edge_name(*edge), "delta": delta.0}));
+                // A caption trims over its neighbour, as a clip's regular trim does: without the mode the command keeps
+                // the edge inside its own gap, so a caption followed by another could not be lengthened at all.
+                let mode = if matches!(kind, TrimKind::Ripple) { "ripple" } else { "overwrite" };
+                exec(app, "captions.trim", json!({"caption": clip.0, "edge": edge_name(*edge), "mode": mode, "delta": delta.0}));
                 return;
             }
             let edge = edge_name(*edge);
