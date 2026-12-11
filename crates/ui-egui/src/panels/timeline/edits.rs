@@ -257,6 +257,11 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             // captions cannot go that far, and a drag of a plain clip should not fail because a caption track is
             // locked. Sync-locked caption tracks still follow through the engine.
             exec(app, "timeline.move", json!({"moves": moves, "insert": insert, "linked": false, "copy": copying}));
+            // Track Select (A / Shift+A) forces its rows along, captions included: their own command keeps the text
+            // in step with the bars, and a caption that cannot go that far no longer voids the clip move above.
+            if !copying && !insert && !captions.is_empty() {
+                exec(app, "captions.move", json!({"captions": captions, "delta": delta.0}));
+            }
         }
         ClipEdit::Trim { clip, edge, kind, delta, linked, .. } => {
             if *delta == Tick::ZERO {
