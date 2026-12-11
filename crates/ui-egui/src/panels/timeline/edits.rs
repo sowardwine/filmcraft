@@ -253,8 +253,10 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                 }
                 return;
             }
-            let captions = if copying || insert { Vec::new() } else { captions };
-            exec(app, "timeline.move", json!({"moves": moves, "insert": insert, "linked": false, "copy": copying, "captions": captions}));
+            // The captions ride along in their own command: `timeline.move` refuses the whole move when one of the
+            // captions cannot go that far, and a drag of a plain clip should not fail because a caption track is
+            // locked. Sync-locked caption tracks still follow through the engine.
+            exec(app, "timeline.move", json!({"moves": moves, "insert": insert, "linked": false, "copy": copying}));
         }
         ClipEdit::Trim { clip, edge, kind, delta, linked, .. } => {
             if *delta == Tick::ZERO {
