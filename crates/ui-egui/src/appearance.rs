@@ -48,6 +48,9 @@ const PRO: &str = "craft.pro";
 const MEDIUM: &str = "medium";
 
 /// The font stack's names of the app's own faces.
+const PINGFANG_REGULAR: &str = "pingfang-sc";
+const PINGFANG_MEDIUM: &str = "pingfang-sc-medium";
+const PINGFANG_SEMIBOLD: &str = "pingfang-sc-semibold";
 const INTER: &str = "inter";
 const INTER_MEDIUM_FACE: &str = "inter-medium";
 const INTER_SEMIBOLD_FACE: &str = "inter-semibold";
@@ -332,11 +335,12 @@ impl FontSource {
     }
 
     /// The interface fonts for the interface language `ui_language` (a saved code such as
-    /// `pt-br`): Inter leads the proportional, medium and semibold families, JetBrains Mono the
-    /// monospace one, then the source's craft faces, ordered for every offered language, then the
-    /// source's system faces.
+    /// `pt-br`): PingFang SC (when installed on macOS and using the host's system fonts) then
+    /// Inter lead the proportional, medium and semibold families, JetBrains Mono the monospace
+    /// one, then the source's craft faces, ordered for every offered language, then the source's
+    /// system faces.
     pub fn fonts<'a>(&self, scripts: &'a I18nScripts, ui_language: &str) -> UiFonts<'a> {
-        let fonts = fonts_with(scripts, ui_language, self.craft);
+        let fonts = fonts_with_system_ui(scripts, ui_language, self.craft, self.system.is_none());
         match &self.system {
             Some(system) => fonts.system_provider(Arc::clone(system)),
             None => fonts,
@@ -344,11 +348,24 @@ impl FontSource {
     }
 }
 
-/// The interface fonts over the craft faces `craft` ([`FontSource::fonts`]).
+/// The interface fonts over the craft faces `craft` ([`FontSource::fonts`]), without loading
+/// host system UI faces so deterministic tests stay independent of the host OS.
 pub(crate) fn fonts_with<'a>(scripts: &'a I18nScripts, ui_language: &str, craft: &[EmbeddedFace]) -> UiFonts<'a> {
+    fonts_with_system_ui(scripts, ui_language, craft, false)
+}
+
+fn fonts_with_system_ui<'a>(scripts: &'a I18nScripts, ui_language: &str, craft: &[EmbeddedFace], use_system_ui: bool) -> UiFonts<'a> {
     use filmcraft_text::fonts::{INTER_MEDIUM, INTER_REGULAR, INTER_SEMIBOLD, JETBRAINS_MONO_REGULAR};
     let languages: Vec<&str> = crate::i18n::LANGUAGES.iter().map(|(code, _)| *code).collect();
-    UiFonts::new(scripts)
+    let mut ui_fonts = UiFonts::new(scripts);
+    if use_system_ui && let Some(pf) = pingfang_sc_faces() {
+        let face = |index: u32| egui::FontData { index, ..egui::FontData::from_static(pf.bytes) };
+        ui_fonts = ui_fonts
+            .app_face(PINGFANG_REGULAR, face(pf.regular), &[FontRef::proportional()])
+            .app_face(PINGFANG_MEDIUM, face(pf.medium), &[FontRef::named(MEDIUM)])
+            .app_face(PINGFANG_SEMIBOLD, face(pf.semibold), &[FontRef::named(SEMIBOLD)]);
+    }
+    ui_fonts
         .app_face(INTER, egui::FontData::from_static(INTER_REGULAR), &[FontRef::proportional()])
         .app_face(INTER_MEDIUM_FACE, egui::FontData::from_static(INTER_MEDIUM), &[FontRef::named(MEDIUM)])
         .app_face(INTER_SEMIBOLD_FACE, egui::FontData::from_static(INTER_SEMIBOLD), &[FontRef::named(SEMIBOLD)])
@@ -358,6 +375,130 @@ pub(crate) fn fonts_with<'a>(scripts: &'a I18nScripts, ui_language: &str, craft:
         .craft_faces(craft)
         .languages(languages.as_slice())
         .ui_language(ui_language)
+}
+
+/// Resolved face indices inside macOS's `PingFang.ttc`, sharing one leaked byte slice for the
+/// lifetime of the process so Regular, Medium and Semibold do not duplicate the ~78 MB collection.
+#[derive(Clone, Copy)]
+struct PingFangFaces {
+    bytes: &'static [u8],
+    regular: u32,
+    medium: u32,
+    semibold: u32,
+}
+
+#[cfg(target_os = "macos")]
+fn pingfang_sc_faces() -> Option<PingFangFaces> {
+    static FACES: std::sync::OnceLock<Option<PingFangFaces>> = std::sync::OnceLock::new();
+    *FACES.get_or_init(|| {
+        let path = locate_macos_pingfang()?;
+        let bytes = std::fs::read(&path).ok()?;
+        let (regular, medium, semibold) = parse_pingfang_ttc_indices(&bytes)?;
+        let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+        Some(PingFangFaces { bytes: leaked, regular, medium, semibold })
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pingfang_sc_faces() -> Option<PingFangFaces> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn locate_macos_pingfang() -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    let legacy = PathBuf::from("/System/Library/Fonts/PingFang.ttc");
+    if legacy.is_file() {
+        return Some(legacy);
+    }
+    let roots = [Path::new("/System/Library/AssetsV2"), Path::new("/System/Library/AssetsV2/PreinstalledAssetsV2/InstallWithOs")];
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else { continue };
+        for entry in entries.flatten().take(512) {
+            if !entry.file_name().to_string_lossy().starts_with("com_apple_MobileAsset_Font") {
+                continue;
+            }
+            let Ok(assets) = std::fs::read_dir(entry.path()) else { continue };
+            for asset in assets.flatten().take(64) {
+                let candidate = asset.path().join("AssetData/PingFang.ttc");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Reads big-endian `u16` at `offset` in `bytes`.
+fn be_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    let slice = bytes.get(offset..offset + 2)?;
+    Some(u16::from_be_bytes([slice[0], slice[1]]))
+}
+
+/// Reads big-endian `u32` at `offset` in `bytes`.
+fn be_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    let slice = bytes.get(offset..offset + 4)?;
+    Some(u32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+/// Finds the PostScript name (nameID 6) of one SFNT face starting at `face_offset` inside a TTC.
+fn sfnt_postscript_name(bytes: &[u8], face_offset: usize) -> Option<String> {
+    let num_tables = usize::from(be_u16(bytes, face_offset + 4)?);
+    let mut name_offset = None;
+    for i in 0..num_tables {
+        let rec = face_offset.checked_add(12)?.checked_add(i.checked_mul(16)?)?;
+        if bytes.get(rec..rec + 4)? == b"name" {
+            name_offset = Some(usize::try_from(be_u32(bytes, rec + 8)?).ok()?);
+            break;
+        }
+    }
+    let name_off = name_offset?;
+    let count = usize::from(be_u16(bytes, name_off + 2)?);
+    let storage = name_off.checked_add(usize::from(be_u16(bytes, name_off + 4)?))?;
+    let mut fallback = None;
+    for i in 0..count {
+        let rec = name_off.checked_add(6)?.checked_add(i.checked_mul(12)?)?;
+        if be_u16(bytes, rec + 6)? != 6 {
+            continue;
+        }
+        let pid = be_u16(bytes, rec)?;
+        let eid = be_u16(bytes, rec + 2)?;
+        let len = usize::from(be_u16(bytes, rec + 8)?);
+        let str_off = storage.checked_add(usize::from(be_u16(bytes, rec + 10)?))?;
+        let raw = bytes.get(str_off..str_off.checked_add(len)?)?;
+        if pid == 3 && eid == 1 {
+            let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            return Some(String::from_utf16_lossy(&units));
+        }
+        if pid == 1 && eid == 0 && fallback.is_none() {
+            fallback = Some(String::from_utf8_lossy(raw).into_owned());
+        }
+    }
+    fallback
+}
+
+/// Returns `(regular, medium, semibold)` face indices for PingFang SC in a TrueType Collection.
+/// Missing Medium/Semibold weights fall back to Regular; returns `None` when not a valid TTC or
+/// PingFangSC-Regular is absent.
+fn parse_pingfang_ttc_indices(bytes: &[u8]) -> Option<(u32, u32, u32)> {
+    if bytes.get(0..4)? != b"ttcf" {
+        return None;
+    }
+    let num_fonts = be_u32(bytes, 8)?;
+    let (mut regular, mut medium, mut semibold) = (None, None, None);
+    for idx in 0..num_fonts.min(64) {
+        let off = usize::try_from(be_u32(bytes, 12 + (idx as usize) * 4)?).ok()?;
+        let Some(ps) = sfnt_postscript_name(bytes, off) else { continue };
+        match ps.as_str() {
+            "PingFangSC-Regular" => regular = Some(idx),
+            "PingFangSC-Medium" => medium = Some(idx),
+            "PingFangSC-Semibold" => semibold = Some(idx),
+            _ => {}
+        }
+    }
+    let reg = regular?;
+    Some((reg, medium.unwrap_or(reg), semibold.unwrap_or(reg)))
 }
 
 /// Whether the fonts installed in `ctx` (the craft faces and the system's) can draw the language
@@ -546,6 +687,30 @@ mod tests {
         for family in [FontRef::proportional(), FontRef::named(MEDIUM), FontRef::named(SEMIBOLD), FontRef::monospace()] {
             assert!(!stack.chain(&family).is_empty(), "a family has no face to lead with");
         }
+    }
+
+    /// Corrupt or truncated TTC bytes never panic; the stack falls back to bundled faces.
+    #[test]
+    fn pingfang_ttc_parser_handles_invalid_bytes() {
+        assert_eq!(parse_pingfang_ttc_indices(&[]), None);
+        assert_eq!(parse_pingfang_ttc_indices(b"not-a-ttc"), None);
+        assert_eq!(parse_pingfang_ttc_indices(b"ttcf\x00\x02\x00\x00\x00\x00\x00\x04"), None);
+    }
+
+    /// On macOS with PingFang SC installed, the default font source leads proportional, medium
+    /// and semibold with PingFang SC while keeping JetBrains Mono first in monospace.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_default_font_source_leads_ui_families_with_pingfang() {
+        let Some(_) = pingfang_sc_faces() else {
+            eprintln!("skipped: PingFang.ttc not found on this macOS host");
+            return;
+        };
+        let stack = FontSource::default().fonts(&I18nScripts, "zh-cn").system_fonts(SystemFonts::Off).stack();
+        assert_eq!(stack.chain(&FontRef::proportional()).first().map(String::as_str), Some(PINGFANG_REGULAR));
+        assert_eq!(stack.chain(&FontRef::named(MEDIUM)).first().map(String::as_str), Some(PINGFANG_MEDIUM));
+        assert_eq!(stack.chain(&FontRef::named(SEMIBOLD)).first().map(String::as_str), Some(PINGFANG_SEMIBOLD));
+        assert_eq!(stack.chain(&FontRef::monospace()).first().map(String::as_str), Some(JBMONO));
     }
 
     /// Hindi file, clip and font names draw with craft-fonts' Devanagari face: every proportional

@@ -66,7 +66,7 @@ fn create_and_edit_masks_on_the_monitor() {
         d.ok("ui.click", json!({"id": format!("effectControls.effect.{fx}.twirl")}));
         d.frames(2);
     }
-    d.ok("ui.click", json!({"id": "effectControls.gaussian_blur.mask.ellipse"}));
+    d.exec("masks.add", json!({"clip": id, "effect": "gaussian_blur", "shape": "ellipse"}));
     d.frames(3);
     let m = d.masks();
     assert_eq!(m.len(), 1, "{m:?}");
@@ -133,7 +133,7 @@ fn a_masks_properties_line_up_with_their_effects_properties() {
         d.ok("ui.click", json!({"id": format!("effectControls.effect.{fx}.twirl")}));
         d.frames(2);
     }
-    d.ok("ui.click", json!({"id": "effectControls.gaussian_blur.mask.ellipse"}));
+    d.exec("masks.add", json!({"clip": id, "effect": "gaussian_blur", "shape": "ellipse"}));
     d.frames(3);
     let own = d.rect("effectControls.gaussian_blur.blurriness.stopwatch");
     reveal_in_effect_controls(&mut d, "effectControls.gaussian_blur.mask0.feather.stopwatch", Driver::rect);

@@ -1,9 +1,9 @@
-//! Effect masks in the UI: the mask rows of Effect Controls (create ellipse / rectangle / pen
+//! Effect masks in the UI: the mask rows of Effect Controls (free-draw pen and the drag-a-box tool
 //! masks, per-mask Path / Feather / Opacity / Expansion / Inverted / mode, mask tracking) and the
 //! selected mask's controls on the Program canvas (vertices, Bézier handles, the whole mask, the
 //! feather and expansion handles, the corner-roundness widgets; the pen draws a Bézier mask).
 //!
-//! Automation ids: `effectControls.<effect>.mask.{ellipse,rectangle,pen}`,
+//! Automation ids: `effectControls.<effect>.mask.{pen,box}`,
 //! `effectControls.<effect>.mask<k>` (+ `.mode`, `.inverted`, `.track.{back,backFrame,fwdFrame,fwd}`,
 //! `.trackMethod`, and the parameter rows `effectControls.<effect>.mask<k>.<param>.*`); on the
 //! Program canvas the controls are keyed `program.mask`: `program.mask.vertex.<i>`, the feather
@@ -527,19 +527,6 @@ pub(crate) fn mask_cell(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId,
     match content {
         RowContent::MaskTools { .. } => {
             Row::new().show(ui, |ui, _| {
-                for (glyph, shape, label) in [("circle", "ellipse", tl!("Create ellipse mask")), ("rectangle", "rectangle", tl!("Create rectangle mask"))] {
-                    if IconButton::new(IconId::new(glyph))
-                        .label(label.to_string())
-                        .tooltip(label)
-                        .automation_key(format!("{base}.mask.{shape}"))
-                        .show(ui)
-                        .clicks
-                        > 0
-                        && let Err(err) = app.session.execute("masks.add", json!({"clip": clip.0, "effect": idx, "shape": shape}))
-                    {
-                        app.ui.status = err.to_string();
-                    }
-                }
                 let on = app.mask_pen.as_ref().is_some_and(|pen| pen.clip == clip && pen.effect == idx);
                 let button = ToggleButton::new(tl!("Free draw mask"), Bind::given(on))
                     .icon(IconSpec::svg(IconId::new("pen_tool")))
