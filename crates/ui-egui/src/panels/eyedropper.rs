@@ -63,8 +63,7 @@ pub fn arm(app: &mut FilmcraftApp, target: Eyedropper) {
             };
             if !point[0].is_finite() || !point[1].is_finite() || point[0] < 0.0 || point[1] < 0.0 || point[0] >= frame.width || point[1] >= frame.height {
                 return None;
-            }
-            let Some(image) = frame.image.as_ref() else {
+            }            let Some(image) = frame.image.as_ref() else {
                 // the frame is still being made: the click waits for it (`prepare` completes it)
                 if let Ok(mut waiting) = waiting.lock() {
                     *waiting = Some(([point[0] / frame.width, point[1] / frame.height], frame.key));
@@ -144,8 +143,7 @@ pub fn prepare(app: &mut FilmcraftApp) {
                 app.eyedropper.snapshot = Some((key, Arc::clone(&project)));
                 project
             }
-        };
-        app.frames.request_in_view(key, rate.tick_of(frame), EYEDROPPER_SCALE, &project, SAMPLING_VIEW);
+        };        app.frames.request_in_view(key, rate.tick_of(frame), EYEDROPPER_SCALE, &project, SAMPLING_VIEW);
     } else {
         app.eyedropper.snapshot = None;
     }
@@ -187,8 +185,7 @@ pub fn disarm(app: &mut FilmcraftApp) {
 }
 
 /// Clear the armed state and the slot after a pick or a dismissal.
-pub fn finish(app: &mut FilmcraftApp) {
-    let Some(tool) = app.eyedropper.tool.as_mut() else { return };
+pub fn finish(app: &mut FilmcraftApp) {    let Some(tool) = app.eyedropper.tool.as_mut() else { return };
     let cancelled = tool.cancelled();
     let pick = tool.take();
     if cancelled {
@@ -206,8 +203,7 @@ pub fn finish(app: &mut FilmcraftApp) {
 }
 
 /// Write the picked `value` to the armed parameter, while the armed clip still has the effects it had when armed.
-fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {
-    if let Some(track) = armed.caption {
+fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {    if let Some(track) = armed.caption {
         let bytes: Vec<u8> = value.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
         if let Err(error) = app.session.execute("captions.setStyle", json!({"track": track, "color": bytes})) {
             app.ui.status = error.to_string();

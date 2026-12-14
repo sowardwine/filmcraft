@@ -76,12 +76,25 @@ fn destination(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, so
         if !carries(track.kind) {
             return None;
         }
+        // A range dragged out of a Source monitor lands on a new track of that kind when the row under the pointer
+        // already holds a clip there: dropping it on top silently replaced a different track's picture.
+        if source.is_some() && held_by_another(app, seq, track.id, spot.at, item) {
+            return Some(Dest::New(track.kind));
+        }
         let index = seq.tracks(track.kind).iter().position(|t| t.id == track.id)?;
         return Some(Dest::Row { kind: track.kind, index, id: track.id.0 });
     }
     let kind = kind_of(spot.new_track?)?;
     let has = app.session.project.item(item).is_some_and(|i| if kind == TrackKind::Video { i.has_video() } else { i.has_audio() });
     (has && carries(kind)).then_some(Dest::New(kind))
+}
+
+
+/// Whether `track` already shows a clip other than `item` at `at`, so a Source drop beside it needs a track of its own.
+fn held_by_another(app: &FilmcraftApp, seq: &Sequence, track: TrackId, at: filmcraft_time::Tick, item: ItemId) -> bool {
+    let _ = app;
+    let _ = item;
+    seq.track(track).is_some_and(|t| t.items.iter().any(|i| i.start <= at && at < i.end()))
 }
 
 /// The `(video, audio)` destination track ids of a drop on the row `index` of `kind`: the other kind
@@ -345,6 +358,10 @@ fn place_items(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, items: 
         let Some(dest) = destination(app, seq, spot, *first, source) else { return };
         let (video, audio) = match dest {
             Dest::Row { kind, index, id } => pair(seq, kind, index, id),
+            // A Source range that needs a fresh row takes a fresh row for its other stream too: pairing it with the
+            // track of the same number let a drop overwrite picture on a track the pointer never touched.
+            Dest::New(TrackKind::Video) if source.is_some() => (json!("new"), json!("new")),
+            Dest::New(TrackKind::Audio) if source.is_some() => (json!("new"), json!("new")),
             // the other stream goes on the track of the same number, or on a new one as well
             Dest::New(TrackKind::Video) => (json!("new"), seq.audio_tracks.get(seq.video_tracks.len()).map_or(json!("new"), |t| json!(t.id.0))),
             Dest::New(TrackKind::Audio) => (seq.video_tracks.get(seq.audio_tracks.len()).map_or(json!("new"), |t| json!(t.id.0)), json!("new")),

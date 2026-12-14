@@ -268,7 +268,9 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
     if which == Which::Program && !reference && app.eyedropper.focus {
         canvas = canvas.request_focus(FocusRequest::Take);
     }
-    let armed = which == Which::Program && !reference && !cinema && app.ui.eyedropper.is_some();
+    // Either monitor can host the pick: a dock group holding both shows the Source tab while the Program picture is
+    // what gets sampled, and a Program-only gate left the tool armed but silent in that layout.
+    let armed = !reference && !cinema && app.ui.eyedropper.is_some();
     if armed {
         crate::panels::eyedropper::prepare(app);
     }
@@ -313,8 +315,7 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
                                 point.x >= 0.0 && point.y >= 0.0 && point.x < doc.x1 && point.y < doc.y1
                             }));
                     }
-                    if armed {
-                        if let Some(tool) = crate::panels::eyedropper::tool(app) {
+                    if armed {                        if let Some(tool) = crate::panels::eyedropper::tool(app) {
                             hosted = Some(ToolHost::new().run(ui, &pass, tool));
                         }
                     } else if which == Which::Program && app.mask_pen.is_some() {
@@ -432,7 +433,8 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
         }
     }
     if armed {
-        app.eyedropper.focus = false;
+        // The canvas keeps the focus while the tool is armed: `Canvas` only hands the tool a press while it holds
+        // the keyboard focus, so clearing this after the arming frame left the eyedropper sighted but deaf.
         crate::panels::eyedropper::finish(app);
     }
 }
