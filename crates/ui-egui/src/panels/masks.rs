@@ -298,10 +298,16 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
     }
     let from = ui.data(|d| d.get_temp::<Pos2>(from_id));
     let last = ui.data(|d| d.get_temp::<Pos2>(last_id)).or(from);
-    let scale = (pic.width().max(1.0) / frame.0.max(1) as f32, pic.height().max(1.0) / frame.1.max(1) as f32);
-    let to_clip = |p: Pos2| Vec2::new(((p.x - pic.min.x) / scale.0) as f64, ((p.y - pic.min.y) / scale.1) as f64);
+    // The picture is fitted into the canvas and centred: the panel is not the picture's aspect, so the same scale
+    // applies to both axes and the leftover margin is a letterbox around it. Mapping the other way without that
+    // offset put the rectangle the user dragged and the mask that landed at different places.
+    let scale = (pic.width().max(1.0) / frame.0.max(1) as f32).min(pic.height().max(1.0) / frame.1.max(1) as f32).max(0.0001);
+    let shown = vec2(frame.0.max(1) as f32 * scale, frame.1.max(1) as f32 * scale);
+    let origin = pic.center() - shown / 2.0;
+    let picture = Rect::from_min_size(origin, shown).intersect(pic);
+    let to_clip = |p: Pos2| Vec2::new(((p.x - origin.x) / scale) as f64, ((p.y - origin.y) / scale) as f64);
     if let (Some(a), Some(b)) = (from, last) {
-        let r = Rect::from_two_pos(a, b).intersect(pic);
+        let r = Rect::from_two_pos(a, b).intersect(picture);
         let painter = ui.painter().with_clip_rect(pic);
         let dim = Color32::from_black_alpha(110);
         for q in [
@@ -552,8 +558,9 @@ pub(crate) fn mask_cell(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId,
                 {
                     if box_on {
                         end_box(app);
-                    } else if let Err(err) = app.session.execute("masks.add", json!({"clip": clip.0, "effect": idx, "shape": "rectangle"})) {
-                        app.ui.status = err.to_string();
+                    } else {
+                        // Arm the drag: the rectangle comes from box_overlay's drag, not from a full-frame mask.
+                        start_box(app, clip, idx);
                     }
                 }
             });
