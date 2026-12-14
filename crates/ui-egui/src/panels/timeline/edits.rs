@@ -269,7 +269,7 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             if moves.is_empty() {
                 if !captions.is_empty() {
                     let command = if copying { "captions.duplicate" } else { "captions.move" };
-                    exec(app, command, json!({"captions": captions, "delta": delta.0}));
+                    exec(app, command, json!({"captions": captions, "delta": delta.0, "overwrite": true}));
                 }
                 return;
             }
@@ -280,7 +280,9 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             // Track Select (A / Shift+A) forces its rows along, captions included: their own command keeps the text
             // in step with the bars, and a caption that cannot go that far no longer voids the clip move above.
             if !copying && !insert && !captions.is_empty() {
-                exec(app, "captions.move", json!({"captions": captions, "delta": delta.0}));
+                // A drag overwrites what it lands on, as the clips beside it do; without this the move
+                // stops at the first neighbour and a subtitle dragged back cannot cover the one before it.
+                exec(app, "captions.move", json!({"captions": captions, "delta": delta.0, "overwrite": true}));
             }
         }
         ClipEdit::Trim { clip, edge, kind, delta, linked, .. } => {
