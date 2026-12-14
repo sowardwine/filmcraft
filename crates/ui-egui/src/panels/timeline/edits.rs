@@ -130,8 +130,10 @@ fn apply_one(app: &mut FilmcraftApp, ctx: &egui::Context, edit: &TimelineEdit) {
 
 /// Runs one engine command; its error goes to the status line.
 fn exec(app: &mut FilmcraftApp, command: &str, params: Value) {
-    if let Err(e) = app.session.execute(command, params) {
-        app.ui.status = e.to_string();
+    if let Err(e) = app.session.execute(command, params.clone()) {
+        // Name the command and its arguments: a gesture that commits nothing looks like a snap back to the user, so
+        // the status bar has to say which call refused and why.
+        app.ui.status = format!("{command} {params}: {e}");
     }
 }
 
@@ -224,7 +226,20 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             let (moves, captions) = {
                 let Some(seq) = app.session.active_sequence() else { return };
                 let mut seen = std::collections::HashSet::new();
-                let ids: Vec<u64> = clips.iter().map(|c| c.0).filter(|c| seen.insert(*c)).collect();
+                let mut ids: Vec<u64> = clips.iter().map(|c| c.0).filter(|c| seen.insert(*c)).collect();
+                // Dragging a clip that is part of the selection carries the selection with it, captions
+                // included: the bars move as one block, as they appear selected. Dragging an unselected clip
+                // still moves only that clip (#srt-follow).
+                let dragging_selected = ids.iter().any(|c| {
+                    app.session.state.selection.iter().any(|s| s.0 == *c) || app.session.state.caption_selection.iter().any(|s| s.0 == *c)
+                });
+                if dragging_selected && !copy && !insert {
+                    for c in app.session.state.selection.iter().chain(app.session.state.caption_selection.iter()) {
+                        if seen.insert(c.0) {
+                            ids.push(c.0);
+                        }
+                    }
+                }
                 let (clip_ids, mut caption_ids) = split_captions(Some(seq), ids);
                 if matches!(app.ui.tool, Tool::TrackSelectForward | Tool::TrackSelectBackward) && !copy && !insert {
                     for c in &app.session.state.caption_selection {
@@ -233,13 +248,18 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                         }
                     }
                 }
+                // A drop that ends where the clip already sat must not reach the engine: `timeline.move` to the same
+                // start still pushes an undo entry, which is why a bounced drag filled the History with empty moves.
                 let moves: Vec<Value> = clip_ids
                     .iter()
                     .filter_map(|c| {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
                         let to = if *new_track { json!("new") } else { json!(shift_track(seq, tid, *track_delta).unwrap_or(tid).0) };
                         // G5: a drop that lands close to a neighbour's edge closes the gap instead of leaving one.
-                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration, app.session.state.snapping);
+                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration, false);
+                        if at == it.start && shift_track(seq, tid, *track_delta).unwrap_or(tid) == tid && !*new_track {
+                            return None;
+                        }
                         Some(json!({"clip": c, "track": to, "time": at.0}))
                     })
                     .collect();
@@ -330,6 +350,16 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
 
 /// Replaces the selection with `ids`; the caption ids go to the caption selection.
 fn set_selection(app: &mut FilmcraftApp, ids: Vec<u64>, unlinked: bool) {
+    // A click on a clip that is already selected keeps the subtitles the selection holds: `timeline.select`
+    // without them clears the caption side, which is how a clip+subtitle block lost its subtitles on a drag.
+    let mut ids = ids;
+    if !ids.is_empty() {
+        for c in app.session.state.caption_selection.iter() {
+            if !ids.contains(&c.0) {
+                ids.push(c.0);
+            }
+        }
+    }
     let (clips, captions) = split_captions(app.session.active_sequence(), ids);
     // Each command replaces the other kind of selection (`captions.select` without `add` clears the clips), so the clips
     // go first, and the captions join them.
