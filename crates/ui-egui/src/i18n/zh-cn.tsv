@@ -3820,3 +3820,7 @@ Keep in Project	只放进项目
 Add to Sequence	同时放到序列
 {n} files are in the project. Add them to the Sequence too?	{n} 个文件已放进项目。要同时加到序列里吗？
 {n} files are in the project; choose whether they also go on the Timeline	{n} 个文件已放进项目；选择是否同时放到时间线
+Previous Caption Match	上一句
+Next Caption Match	下一句
+Replace in Selection	替换选中
+Replace All Captions	全部替换

@@ -158,9 +158,11 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 let hits = !find.is_empty();
                 BarItems::new(vec![
                     BarItem::new(craft::keymap::CommandRef::with_params("captions.findPrevious", json!({"find": find.clone()})))
+                        .label(tl!("Previous Caption Match"))
                         .automation_key("text.captions.findPrevious")
                         .enabled(hits),
                     BarItem::new(craft::keymap::CommandRef::with_params("captions.findNext", json!({"find": find.clone()})))
+                        .label(tl!("Next Caption Match"))
                         .automation_key("text.captions.findNext")
                         .enabled(hits),
                 ])
@@ -175,12 +177,14 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         "captions.replaceText",
                         json!({"find": find.clone(), "replace": with.clone(), "case_sensitive": false, "only_selected": true}),
                     ))
+                    .label(tl!("Replace in Selection"))
                     .automation_key("text.captions.replaceSelected")
                     .enabled(hits),
                     BarItem::new(craft::keymap::CommandRef::with_params(
                         "captions.replaceText",
                         json!({"find": find, "replace": with, "case_sensitive": false}),
                     ))
+                    .label(tl!("Replace All Captions"))
                     .automation_key("text.captions.replaceAll")
                     .enabled(hits),
                 ])
@@ -191,12 +195,23 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             if current.is_none() {
                 app.ui.caption_followed = None;
             }
-            let reveal = current.filter(|id| app.ui.caption_followed != Some(*id) && !crate::framework::field_focused(ui.ctx(), None));
-            if let Some(id) = reveal {
-                app.ui.caption_followed = Some(id);
-            }
-            // A find step, or a click on a caption block in the timeline, asks the list to scroll to that row once.
-            let reveal = app.ui.caption_reveal.take().map(filmcraft_project::ClipId).or(reveal);
+            // An explicit ask — a find step, or a click on a caption block in the timeline — wins outright: it scrolls
+            // even while a text field holds the keyboard focus, which is what made the same click scroll only
+            // sometimes. Following the playhead stays quiet while someone is typing.
+            let asked = app.ui.caption_reveal.take().map(filmcraft_project::ClipId);
+            let reveal = match asked {
+                Some(id) => {
+                    app.ui.caption_followed = Some(id);
+                    Some(id)
+                }
+                None => {
+                    let follow = current.filter(|id| app.ui.caption_followed != Some(*id) && !crate::framework::field_focused(ui.ctx(), None));
+                    if let Some(id) = follow {
+                        app.ui.caption_followed = Some(id);
+                    }
+                    follow
+                }
+            };
             let picked = Selection::new(sel.clone(), sel.last().copied(), sel.first().copied());
             let pending = std::rc::Rc::new(std::cell::RefCell::new(Vec::<(String, Value)>::new()));
             let search = &app.ui.caption_search;
