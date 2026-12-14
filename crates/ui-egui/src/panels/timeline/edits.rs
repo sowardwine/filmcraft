@@ -371,6 +371,14 @@ fn set_selection(app: &mut FilmcraftApp, ids: Vec<u64>, unlinked: bool) {
     if !captions.is_empty() {
         exec(app, "captions.select", json!({"captions": captions, "add": !clips.is_empty()}));
     }
+    // A caption picked on its own in the timeline brings the list to its row and the panel to the
+    // Captions tab, so the block and the text field it edits stay in reach (upstream 93f1a81cd).
+    if clips.is_empty() && captions.len() == 1 {
+        // The ask carries no dock re-layout: `show_panel` re-lays the whole dock out under a click on a block,
+        // which emptied the panel it was meant to open. The tab and the row are all the list needs.
+        app.ui.text_tab = "Captions".into();
+        app.ui.caption_reveal = Some(captions[0]);
+    }
 }
 
 fn select(app: &mut FilmcraftApp, change: &SelectionChange<craft::timeline::ClipId>, unlinked: bool) {
