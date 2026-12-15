@@ -149,3 +149,5 @@
 2. 把 Alt 替换移植到 `crates/ui-egui/src/panels/timeline/drops.rs`，用 `alt_replace_ui.rs` 验收（它已经在编译了）。
 3. 反馈 6/7（导入去重、拖入先问）、反馈 8（box 遮罩）此前标 done/partial，要按同一把尺子重新验证「代码在不在、测试跑没跑」。
 4. 新增 **D25**：全局 UI 字体换成苹方（含菜单与面板标题）。
+
+- 2026-12-15 B8 语义纠正（用户澄清）：Alt 拖 = 复制并覆盖落点（原件保留在原位），不是开关磁吸；磁吸指引全程开启。`crates/ui-egui/src/panels/timeline.rs` 的 `snap_now` 与 `crates/ui-egui/src/panels/timeline/edits.rs` 的 `snap_now` 去掉 `&& !alt`。提交 `50bf9fef0`。

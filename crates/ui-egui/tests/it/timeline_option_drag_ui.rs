@@ -47,6 +47,36 @@ fn option_drag_copies_a_clip_and_a_plain_drag_moves_it() {
 }
 
 #[test]
+fn option_drag_still_snaps_to_a_neighbour_edge() {
+    let mut d = Driver::demo();
+    d.exec("file.newSequence", json!({"name": "Snap copy", "video": 1, "audio": 1}));
+    let session = &d.harness.state().session;
+    let item = session.project.items.values().find(|i| i.has_video() && i.has_audio() && i.as_media().is_some()).unwrap().id;
+    let duration = session.sequence_rate().tick_of(48).0;
+    for frame in [0, 96] {
+        d.exec("timeline.place", json!({"item": item.0, "frame": frame, "duration": duration}));
+    }
+    d.ok("ui.set", json!({"timeline": {"pps": 40.0, "scroll": 0.0}}));
+    d.frames(3);
+    let q = d.harness.state().session.active_sequence().unwrap().clone();
+    let items = q.video_tracks[0].items.clone();
+    let first = items.iter().min_by_key(|i| i.start).unwrap().clone();
+    let second = items.iter().max_by_key(|i| i.start).unwrap().clone();
+    let r = d.rect(&format!("timeline.clip.{}", first.id.0));
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    // land the copy two pixels short of the neighbour's start: it snaps flush against that edge
+    // (a copy stays snapped too), instead of stopping a frame short.
+    let span = (second.start.0 - first.start.0) as f64 / duration as f64;
+    let delta = r[2] * (span - 1.0) - 2.0;
+    d.ok("ui.drag", json!({"from": {"x": x, "y": y}, "to": {"x": x + delta, "y": y}, "steps": 12, "modifiers": {"alt": true}}));
+    d.frames(3);
+    let after = d.harness.state().session.active_sequence().unwrap().clone();
+    let copy = after.video_tracks[0].items.iter().find(|i| i.id != first.id && i.id != second.id).expect("one copy").clone();
+    assert_eq!(copy.duration, first.duration);
+    assert_eq!(copy.start + copy.duration, second.start, "the copy snapped flush to the neighbour's start");
+}
+
+#[test]
 fn option_drag_preserves_an_already_selected_linked_group() {
     for audio in [false, true] {
         let mut d = Driver::demo();
