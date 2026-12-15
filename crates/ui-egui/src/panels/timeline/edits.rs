@@ -278,14 +278,9 @@ fn clip(app: &mut FilmcraftApp, ctx: &egui::Context, event: &EditEvent<ClipEdit>
                 }
                 return;
             }
-            // The captions ride along in their own command: `timeline.move` refuses the whole move when one of the
-            // captions cannot go that far, and a drag of a plain clip should not fail because a caption track is
-            // locked. Sync-locked caption tracks still follow through the engine.
-            // A clip dragged onto another lands by pushing the rest along, not by covering it: an
-            // overwrite is what a drop used to do and is the report to fix (P0-B). Copy stays as the
-            // gesture asked (an Option-drag copies over what it lands on).
-            let move_insert = if copying { insert } else { true };
-            exec(app, "timeline.move", json!({"moves": moves, "insert": move_insert, "linked": false, "copy": copying}));
+            // Plain drag is a simple Move (`insert: false`): it moves only the dragged clips without splitting
+            // underlying tracks or shifting all following clips. Hold Cmd/Ctrl for an Insert Move (`insert: true`).
+            exec(app, "timeline.move", json!({"moves": moves, "insert": insert, "linked": false, "copy": copying}));
             // Track Select (A / Shift+A) forces its rows along, captions included: their own command keeps the text
             // in step with the bars, and a caption that cannot go that far no longer voids the clip move above.
             if !copying && !insert && !captions.is_empty() {
@@ -723,5 +718,35 @@ mod tests {
         // When all clips on the track move together, second does not snap to any of them.
         let all_ids: Vec<u64> = track.items.iter().map(|i| i.id.0).collect();
         assert_eq!(close_the_gap(seq, track.id, &all_ids, near, second.duration, true), near);
+    }
+
+    #[test]
+    fn plain_drag_moves_without_splitting_underlying_tracks() {
+        use craft::behavior::GestureId;
+        use craft::timeline::ClipId as FwClip;
+
+        let ctx = egui::Context::default();
+        let mut session = filmcraft_engine::Session::default();
+        session.execute("file.openDemoProject", serde_json::json!({})).expect("demo project");
+        let mut app = crate::FilmcraftApp::new(session, &ctx);
+
+        let seq_before = app.session.active_sequence().expect("seq").clone();
+        let v1_before: Vec<(ClipId, Tick, Tick)> = seq_before.video_tracks[0].items.iter().map(|i| (i.id, i.start, i.duration)).collect();
+        let v2_clip = seq_before.video_tracks[1].items[0].id;
+        let v2_start = seq_before.video_tracks[1].items[0].start;
+        let delta = Tick::from_seconds_f64(2.0);
+
+        let moved_edit = ClipEdit::Move { clips: vec![FwClip(v2_clip.0)], delta, track_delta: 0, new_track: false, copy: false, insert: false };
+        let edit = TimelineEdit::Clip(EditEvent::commit(GestureId::new(1), craft::behavior::Mixed::Same(moved_edit.clone()), moved_edit));
+        apply(&mut app, &ctx, vec![edit]);
+
+        let seq_after = app.session.active_sequence().expect("seq");
+        let v1_after: Vec<(ClipId, Tick, Tick)> = seq_after.video_tracks[0].items.iter().map(|i| (i.id, i.start, i.duration)).collect();
+        assert_eq!(v1_after, v1_before, "plain drag on V2 must not split or shift V1");
+        let (_, moved) = seq_after.find_item(v2_clip).expect("moved clip");
+        assert_eq!(moved.start, v2_start + delta);
+        let history = app.session.execute("history.list", serde_json::json!({})).expect("history");
+        let undo = history["undo"].as_array().expect("undo array");
+        assert_eq!(undo.last().and_then(|v| v.as_str()), Some("Move"), "plain drag records Move, not Move (Insert)");
     }
 }
