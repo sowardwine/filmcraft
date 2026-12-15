@@ -118,6 +118,27 @@ impl Preview {
         &self.clip.new_tracks
     }
 
+    /// G4: the landing bands on existing target tracks while clips are being dragged, so the destination
+    /// slot is previewed before release.
+    pub(crate) fn target_bands(&self, seq: &Sequence) -> Vec<(ClipId, TrackId, Tick, Tick)> {
+        if !self.clip.running {
+            return Vec::new();
+        }
+        self.clip
+            .spans
+            .iter()
+            .filter_map(|(clip, (start, dur, dest))| {
+                let (orig_tid, orig_it) = seq.find_item(*clip)?;
+                let tid = dest.unwrap_or(orig_tid);
+                // Only show a landing ghost once the clip actually moved away from its original position or track.
+                if *start == orig_it.start && tid == orig_tid {
+                    return None;
+                }
+                Some((*clip, tid, *start, *dur))
+            })
+            .collect()
+    }
+
     /// The text `next` stored as the tip of the running gesture.
     pub(crate) fn tip(&self) -> Option<String> {
         self.clip.tip.clone().or_else(|| self.line.as_ref().and_then(|l| l.tip.clone()))
@@ -157,6 +178,14 @@ impl Preview {
     /// Whether a gesture runs.
     pub fn is_running(&self) -> bool {
         self.clip.running || self.line.is_some()
+    }
+
+    /// B10: the earliest start time among clips currently being moved or trimmed, for the magnet drag axis.
+    pub(crate) fn drag_axis_start(&self) -> Option<Tick> {
+        if !self.clip.running {
+            return None;
+        }
+        self.clip.spans.values().map(|(start, _, _)| *start).min()
     }
 }
 

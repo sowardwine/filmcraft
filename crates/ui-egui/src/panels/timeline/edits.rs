@@ -33,7 +33,7 @@ pub(crate) fn apply(app: &mut FilmcraftApp, ctx: &egui::Context, edits: Vec<Time
 
 fn apply_one(app: &mut FilmcraftApp, ctx: &egui::Context, edit: &TimelineEdit) {
     match edit {
-        TimelineEdit::Clip(event) => clip(app, event),
+        TimelineEdit::Clip(event) => clip(app, ctx, event),
         TimelineEdit::Playhead(event) => playhead(app, event),
         TimelineEdit::WorkArea(event) => work_area(app, event),
         TimelineEdit::MarkerSpan(event) => {
@@ -160,8 +160,8 @@ fn split_captions(seq: Option<&Sequence>, ids: impl IntoIterator<Item = u64>) ->
 }
 
 /// G5: the nearest neighbour edge within a quarter second, so a dragged clip closes the gap it is dropped beside
-/// instead of leaving a sliver. The clip itself and the clips of its own move are the only ones skipped by id.
-fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Tick, snap: bool) -> Tick {
+/// instead of leaving a sliver. The clips of the move itself are skipped by id.
+fn close_the_gap(seq: &Sequence, tid: TrackId, moving: &[u64], at: Tick, duration: Tick, snap: bool) -> Tick {
     const NEAR: f64 = 0.25;
     // Only while snapping is on: a drag that lands a hair away from a neighbour keeps its own place otherwise,
     // instead of springing onto the neighbour's edge after the drop.
@@ -172,7 +172,7 @@ fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Ti
     let mut best = at;
     let mut best_d = Tick::from_seconds_f64(NEAR);
     let at_end = at + duration;
-    for other in track.items.iter().filter(|o| o.id.0 != clip) {
+    for other in track.items.iter().filter(|o| !moving.contains(&o.id.0)) {
         for edge in [other.start, other.start + other.duration] {
             // The leading edge of this clip, or its trailing edge: whichever lands nearer a neighbour's edge wins.
             for (here, landed) in [(at, edge), (at_end, edge - duration)] {
@@ -187,7 +187,7 @@ fn close_the_gap(seq: &Sequence, tid: TrackId, clip: u64, at: Tick, duration: Ti
     best
 }
 
-fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
+fn clip(app: &mut FilmcraftApp, ctx: &egui::Context, event: &EditEvent<ClipEdit>) {
     match event {
         // a running drag is previewed, not applied
         EditEvent::Begin { .. } | EditEvent::Update { .. } | EditEvent::Cancel { .. } => {
@@ -249,14 +249,20 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                 }
                 // A drop that ends where the clip already sat must not reach the engine: `timeline.move` to the same
                 // start still pushes an undo entry, which is why a bounced drag filled the History with empty moves.
+                let snap_now = app.session.state.snapping && !ctx.input(|i| i.modifiers.alt);
                 let moves: Vec<Value> = clip_ids
                     .iter()
                     .filter_map(|c| {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
-                        let to = if *new_track { json!("new") } else { json!(shift_track(seq, tid, *track_delta).unwrap_or(tid).0) };
+                        let dest_tid = shift_track(seq, tid, *track_delta).unwrap_or(tid);
+                        let to = if *new_track { json!("new") } else { json!(dest_tid.0) };
                         // G5: a drop that lands close to a neighbour's edge closes the gap instead of leaving one.
-                        let at = close_the_gap(seq, tid, *c, (it.start + *delta).max(Tick::ZERO), it.duration, false);
-                        if at == it.start && shift_track(seq, tid, *track_delta).unwrap_or(tid) == tid && !*new_track {
+                        let at = if *new_track {
+                            (it.start + *delta).max(Tick::ZERO)
+                        } else {
+                            close_the_gap(seq, dest_tid, &clip_ids, (it.start + *delta).max(Tick::ZERO), it.duration, snap_now)
+                        };
+                        if at == it.start && dest_tid == tid && !*new_track {
                             return None;
                         }
                         Some(json!({"clip": c, "track": to, "time": at.0}))
@@ -693,4 +699,29 @@ fn with(mut base: Value, more: Value) -> Value {
         base.extend(more);
     }
     base
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_the_gap_snaps_near_neighbour_and_skips_moving_clips() {
+        let mut session = filmcraft_engine::Session::default();
+        session.execute("file.openDemoProject", serde_json::json!({})).expect("demo project");
+        let seq = session.active_sequence().expect("demo sequence");
+        let track = seq.video_tracks.first().expect("V1");
+        let first = track.items.first().expect("first clip");
+        let second = track.items.get(1).expect("second clip");
+        let first_end = first.start + first.duration;
+        let near = first_end + Tick::from_seconds_f64(0.1);
+
+        // Landing 0.1s after first clip's end snaps flush to first_end when snapping is on.
+        assert_eq!(close_the_gap(seq, track.id, &[second.id.0], near, second.duration, true), first_end);
+        // When snapping is off, the drop stays where placed.
+        assert_eq!(close_the_gap(seq, track.id, &[second.id.0], near, second.duration, false), near);
+        // When all clips on the track move together, second does not snap to any of them.
+        let all_ids: Vec<u64> = track.items.iter().map(|i| i.id.0).collect();
+        assert_eq!(close_the_gap(seq, track.id, &all_ids, near, second.duration, true), near);
+    }
 }

@@ -136,15 +136,17 @@ fn bands(seq: &Sequence, dest: &Dest, (vlanes, alanes): (usize, usize), range: T
     bands
 }
 
-/// The bands a clip move past the outer row shows, one per moved clip named `newTrackPreview.<clip>`, each over the
-/// track of its kind the move adds.
-pub(crate) fn move_bands(ghosts: &[(ClipId, TrackKind, Tick, Tick)]) -> Vec<DropBand> {
-    ghosts
+/// The bands a clip move shows while dragging: landing ghosts on existing target tracks (G4) plus
+/// ghosts past the outer row (`newTrackPreview.<clip>`).
+pub(crate) fn move_bands(targets: &[(ClipId, TrackId, Tick, Tick)], ghosts: &[(ClipId, TrackKind, Tick, Tick)]) -> Vec<DropBand> {
+    let mut out: Vec<DropBand> = targets
         .iter()
-        .map(|(clip, kind, start, duration)| {
-            DropBand::new(TimeRange::new(*start, *duration), format!("newTrackPreview.{}", clip.0)).new_track(lane_kind(*kind))
-        })
-        .collect()
+        .map(|(clip, tid, start, duration)| DropBand::new(TimeRange::new(*start, *duration), format!("movePreview.{}", clip.0)).track(lane_id(*tid)))
+        .collect();
+    out.extend(ghosts.iter().map(|(clip, kind, start, duration)| {
+        DropBand::new(TimeRange::new(*start, *duration), format!("newTrackPreview.{}", clip.0)).new_track(lane_kind(*kind))
+    }));
+    out
 }
 
 /// The duration the item takes as a drop, and the source range placement counts lanes over.
@@ -487,29 +489,31 @@ pub(crate) struct PendingFiles {
 
 /// Shows the question a files drop asks when Settings ▸ Editing ▸ "Confirm before adding files to the Timeline" is on.
 pub(crate) fn pending_files_dialog(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+    use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
+    use craft::ui::dialog::{Dialog, DialogResult};
+    use craft::ui::display::Text;
+    use craft::ui::sections::{DialogRole, FooterButton};
+
     let Some(pending) = app.pending_files_drop.clone() else { return };
-    let mut choice: Option<bool> = None;
-    egui::Window::new(tl!("Files dropped on the Timeline")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).show(
-        ui.ctx(),
-        |ui| {
-            ui.label(tlf!("{n} files are in the project. Add them to the Sequence too?", n = pending.items.len()));
-            ui.horizontal(|ui| {
-                if ui.button(tl!("Keep in Project")).clicked() {
-                    choice = Some(false);
-                }
-                if ui.button(tl!("Add to Sequence")).clicked() {
-                    choice = Some(true);
-                }
-            });
-        },
-    );
-    match choice {
-        Some(true) => {
-            place_imported(app, ui.ctx(), &pending.spot, &pending.items);
-            app.pending_files_drop = None;
+    let mut open = true;
+    let shown = Dialog::new(tl!("Files dropped on the Timeline"))
+        .automation_key("timeline.confirmDrop")
+        .opened(Bind::bound(&mut open))
+        .buttons([
+            FooterButton::new(tl!("Keep in Project"), DialogRole::Cancel).key("keep"),
+            FooterButton::new(tl!("Add to Sequence"), DialogRole::Accept).key("add"),
+        ])
+        .show(ui, |ui, _| {
+            Text::new(tlf!("{n} files are in the project. Add them to the Sequence too?", n = pending.items.len())).show(ui);
+        });
+    if let Some(answer) = shown.output.result(|| ()) {
+        match answer {
+            DialogResult::Ok(()) => {
+                place_imported(app, ui.ctx(), &pending.spot, &pending.items);
+                app.pending_files_drop = None;
+            }
+            _ => app.pending_files_drop = None,
         }
-        Some(false) => app.pending_files_drop = None,
-        None => {}
     }
 }
 

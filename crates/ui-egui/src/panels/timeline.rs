@@ -211,7 +211,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                     .split_marks(split)
                     .render_bar(&render_bar)
                     .work_area_tooltip(work_area_tip(seq))
-                    .gesture_bands(drops::move_bands(shared.tl.preview.new_tracks()))
+                    .gesture_bands(drops::move_bands(&shared.tl.preview.target_bands(seq), shared.tl.preview.new_tracks()))
                     .drops::<crate::drag::DragPayload>(drops::rule(shared))
                     .drops::<craft::ui::runtime::drag::OsFiles>(drops::files_rule(shared));
                 match tip {
@@ -244,9 +244,61 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         toolbar::settings(app, ui, &toolbar.settings);
     }
     drops::pending_files_dialog(app, ui);
+    draw_drag_axis(app, ui);
     if let Some(error) = &output.timecode_error {
         app.ui.status = craft::ui::runtime::env::Env::of(ui).words::<craft::timeline::ui::TimecodeWords>().message(error);
     }
     edits::apply(app, &ctx, output.edits);
     menus::show(app, ui, &response);
+}
+
+/// B10: vertical magnet axis at the first frame of the clips being dragged, with frame number and timecode.
+fn draw_drag_axis(app: &FilmcraftApp, ui: &egui::Ui) {
+    let Some(start) = app.tl.preview.drag_axis_start() else { return };
+    let (Some(axis), Some(seq)) = (app.tl.axis, app.session.active_sequence()) else { return };
+    let Some(first_row) = app.tl.rows.iter().find(|r| r.visible.height() > 0.0) else { return };
+    let lane_left = first_row.lane_left;
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    for row in &app.tl.rows {
+        if row.visible.height() > 0.0 {
+            top = top.min(row.visible.min.y);
+            bottom = bottom.max(row.visible.max.y);
+            right = right.max(row.visible.max.x);
+        }
+    }
+    if !top.is_finite() || !bottom.is_finite() || bottom <= top {
+        return;
+    }
+    let x = axis.x_of(start, lane_left);
+    if x < lane_left - 0.5 || x > right + 0.5 {
+        return;
+    }
+    let visuals = ui.visuals();
+    let accent = visuals.selection.bg_fill;
+    let fg = visuals.selection.stroke.color;
+    let painter = ui.painter();
+    let line = egui::Stroke::new(1.0, accent.gamma_multiply(0.85));
+    painter.line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], line);
+    for (y, dir) in [(top, 1.0_f32), (bottom, -1.0_f32)] {
+        painter.add(egui::Shape::convex_polygon(
+            vec![egui::pos2(x - 4.0, y), egui::pos2(x + 4.0, y), egui::pos2(x, y + 5.0 * dir)],
+            accent,
+            egui::Stroke::NONE,
+        ));
+    }
+    let rate = seq.settings.frame_rate.sane();
+    let frame = rate.frame_at(start);
+    let tc = filmcraft_time::format_time(start, rate, seq.settings.drop_frame, seq.settings.display, seq.settings.sample_rate as i64);
+    let text = format!("{frame}f  {tc}");
+    let font = egui::FontId::proportional(11.0);
+    let galley = painter.layout_no_wrap(text, font, fg);
+    let chip_size = galley.size() + egui::vec2(8.0, 4.0);
+    let mut chip = egui::Rect::from_min_size(egui::pos2(x + 4.0, top + 2.0), chip_size);
+    if chip.max.x > right {
+        chip = chip.translate(egui::vec2(-chip.width() - 8.0, 0.0));
+    }
+    painter.rect_filled(chip, 3.0, accent);
+    painter.galley(chip.min + egui::vec2(4.0, 2.0), galley, fg);
 }
