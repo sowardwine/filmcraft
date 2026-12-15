@@ -386,13 +386,18 @@ pub struct RangeDraft {
     pub revision: u64,
 }
 
-/// The colour parameter an armed eyedropper fills (`effects.setParam` arguments).
+/// The colour parameter an armed eyedropper fills (`effects.setParam`, `captions.setStyle`, or `graphics.set`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Eyedropper {
     /// When set, the pick fills this caption track's colour (`captions.setStyle`) instead of an effect parameter.
     pub caption: Option<u64>,
     /// The caption style colour the pick fills (`color`, `shadowColor`, `outlineColor`); `None` is `color`.
     pub caption_field: Option<String>,
+    /// When set, the pick fills this Essential Graphics layer's colour (`graphics.set` / `graphics.setCharStyle`).
+    pub graphic_layer: Option<usize>,
+    /// Character style key and selection range for Type-tool partial-text colouring.
+    pub graphic_char_key: Option<String>,
+    pub graphic_range: Option<(usize, usize)>,
     pub clip: u64,
     pub effect: usize,
     pub param: String,
@@ -704,6 +709,9 @@ pub struct UiState {
     /// by every picker in the app.
     #[serde(default)]
     pub font_picker: craft::font_manager::picker::FontPickerSettings,
+    /// Whether `font_picker` has been seeded from `session.prefs.fonts`.
+    #[serde(skip)]
+    pub font_picker_synced: bool,
 }
 
 /// The last non-empty Type-tool selection of a text layer, so a colour or a style picked in the
@@ -767,6 +775,7 @@ impl Default for UiState {
         Self {
             gfx_last_sel: None,
             font_picker: craft::font_manager::picker::FontPickerSettings::default(),
+            font_picker_synced: false,
             marker_properties: None,
             markers_panel: Default::default(),
             language: "en".to_owned(),

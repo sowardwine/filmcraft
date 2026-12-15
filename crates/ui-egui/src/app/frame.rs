@@ -67,6 +67,7 @@ impl FilmcraftApp {
         // not poll a background queue.
         panels::tts::follow_selection(self);
         panels::graphics::session::reconcile(self);
+        self.sync_font_picker_load();
         // One request per bring-forward: this pass's dock runs all pass it, and a later pass does
         // not take the stacking back.
         self.dock_focus_pass = self.dock_focus.take();
@@ -155,6 +156,40 @@ impl FilmcraftApp {
         if surface_clicked {
             self.ui.status.clear();
         }
+        self.sync_font_picker_save();
+    }
+
+    /// B6: seed `ui.font_picker` from persisted `prefs.fonts` once on startup.
+    fn sync_font_picker_load(&mut self) {
+        if self.ui.font_picker_synced {
+            return;
+        }
+        self.ui.font_picker_synced = true;
+        self.ui.font_picker.favorites = self.session.prefs.fonts.favorites.clone();
+        self.ui.font_picker.recent = self.session.prefs.fonts.recent.clone();
+        self.ui.font_picker.recent_limit = filmcraft_engine::autosave::FontPrefs::RECENT;
+        self.ui.font_picker.names_in_english = false;
+    }
+
+    /// B6: persist any star/recent changes made through `FontPicker` back to `prefs.fonts`.
+    fn sync_font_picker_save(&mut self) {
+        let limit = filmcraft_engine::autosave::FontPrefs::RECENT;
+        if self.ui.font_picker.recent.len() > limit {
+            self.ui.font_picker.recent.truncate(limit);
+        }
+        let fav_changed = self.ui.font_picker.favorites != self.session.prefs.fonts.favorites;
+        let rec_changed = self.ui.font_picker.recent != self.session.prefs.fonts.recent;
+        if !fav_changed && !rec_changed {
+            return;
+        }
+        let mut values = serde_json::Map::new();
+        if fav_changed {
+            values.insert("fonts.favorites".into(), serde_json::json!(self.ui.font_picker.favorites));
+        }
+        if rec_changed {
+            values.insert("fonts.recent".into(), serde_json::json!(self.ui.font_picker.recent));
+        }
+        let _ = self.session.execute("prefs.set", serde_json::json!({"values": values}));
     }
 
     /// The text of the status bar's message: the status the app set, which clears after eight

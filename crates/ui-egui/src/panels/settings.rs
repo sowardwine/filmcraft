@@ -637,7 +637,9 @@ impl<'a> SettingsModel<'a> {
     fn font_row(&mut self, ui: &mut Ui, f: &Field) -> bool {
         let current = choice_text(get(&self.draft.values, f.key));
         let mut shown = current.clone();
-        FontPicker::new(UiLabel::from(t(f.label).to_string()), Bind::bound(&mut shown), Catalog::global()).show(ui);
+        FontPicker::new(UiLabel::from(t(f.label).to_string()), Bind::bound(&mut shown), Catalog::global())
+            .settings(Bind::bound(&mut self.app.ui.font_picker))
+            .show(ui);
         if shown == current {
             return false;
         }
@@ -1002,8 +1004,11 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui) -> bool {
     );
     let (closed, page, pick) = (output.closed.is_some(), output.page, output.pick_color);
     let mut draft = model.draft;
+    let picked_page = state.selected != draft.page && !state.selected.is_empty();
     draft.window = state;
-    if let Some(page) = page {
+    if picked_page {
+        draft.page = draft.window.selected.clone();
+    } else if let Some(page) = page {
         draft.page = page;
     }
     if let Some(request) = pick {
