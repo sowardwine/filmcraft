@@ -380,8 +380,8 @@
     "979fb5f6a",
     "a1e6c8815"
    ],
-   "note": " | 2026-12-10 14:38 复查：引擎的 `dedupe` 一直在（`commands.rs:1969`、`import_into` 命中去重时写 `out.existing`），但 UI 的 `crates/ui-egui/src/app/files.rs` 导入时没传 `dedupe`，也没处理 `existing` —— 所以用户看到「没实现」。已补：`file.import` 传 `dedupe: true`，返回的 `existing` 写进 `project_selection` 并在状态栏提示「Already in the project: n」。待实机验收。",
-   "status": "partial",
+   "note": " | 2026-12-10 14:38 复查：引擎的 `dedupe` 一直在（`commands.rs:1969`、`import_into` 命中去重时写 `out.existing`），但 UI 的 `crates/ui-egui/src/app/files.rs` 导入时没传 `dedupe`，也没处理 `existing` —— 所以用户看到「没实现」。已补：`file.import` 传 `dedupe: true`，返回的 `existing` 写进 `project_selection` 并在状态栏提示「Already in the project: n」。待实机验收。\n\n2026-12-15 实机验收（9877 demo，/tmp/fc_tok2.txt）：`file.import {paths:[\"/tmp/dedupe_test.wav\"]}` 返回 `{\"errors\":[],\"items\":[900015]}`；同一路径再 `file.import {paths:[…],\"dedupe\":true}` 返回 `{\"errors\":[],\"existing\":[900015],\"items\":[]}`，不再生成第二份条目。UI 侧 `crates/ui-egui/src/app/files.rs::import_picked` 命中 existing 时写 `project_selection`、`reveal_in_project(first)` 并在状态栏显示 `Already in the project: n`；项目面板「导入」走同一函数。",
+   "status": "done",
    "commit": "9474f1d05"
   },
   {
