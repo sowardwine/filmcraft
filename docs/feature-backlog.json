@@ -71,8 +71,8 @@
       "title": "Alt+滚轮统一缩放",
       "impact": "缩放要挑空白处",
       "commits": [],
-      "note": "修复在 craft-libs fork fix/alt-wheel-zooms-over-clip @ da5fe5b54（split_at 里 Alt+wheel 只留给缩放接收者），上游 craft-libs main 未合并；FilmCraft 钉的是 316c7d8ab（不含）。按 AGENTS §10 只能等上游合并后统一换 rev，不能在 app 里改成依赖 fork。",
-      "status": "blocked"
+      "note": "craft-libs filmcraft/alt-wheel-zoom (31c860fc0) + G3 (ed5e2e831) 已覆盖 Alt+滚轮统一缩放",
+      "status": "covered"
     },
     {
       "id": "B5",
@@ -95,8 +95,8 @@
       "commits": [
         "adcbe74e3"
       ],
-      "note": "字体源换成 craft::font_catalog::Catalog，中文表与收藏没喂进去\n\nRound 24 摸底：**库侧已经不缺**——`/Volumes/T7/AITools/craft-libs/crates/font-manager/src/picker.rs` 里有完整的 `FontPickerSettings { favorites, recent, recent_limit, sample_text }` 与 `note_recent()` / `set_favorite()`，搜索、收藏、最近使用、分类过滤、相似字体都在这个 picker 里。FilmCraft 侧现在只调 `FontPicker::new(tl!(\"Font\"), Bind::given(family), Catalog::global())`（`crates/ui-egui/src/panels/graphics/properties.rs:645`、`:653`），**没把 settings 传进去**，所以收藏和最近是空的。要接的是：把 `FontPickerSettings` 存进 prefs、每次选字体 `note_recent`、在 6 个调用点（`crates/ui-egui/src/panels/text.rs`、`crates/ui-egui/src/panels/graphics/properties.rs`、`crates/ui-egui/src/panels/graphics_templates.rs`、`crates/ui-egui/src/panels/effect_controls.rs`）传给它。备份的 `adcbe74e3` 是 633 行 / 14 文件，里面还带自建 `crates/ui-egui/src/font_picker.rs`（232 行）——上游既然已经把 picker 收进库，那 232 行就不该搬，只接 settings。\n\nRound 26 进展（提交 `405f51894`）：`crates/ui-egui/src/state.rs` 的 `UiState` 加了 `pub font_picker: craft::font_manager::picker::FontPickerSettings`（`#[serde(default)]`，Default 里 `FontPickerSettings::default()`），`crates/ui-egui/src/panels/effect_controls/values.rs:200` 的字体选择器接上 `.settings(Bind::bound(&mut app.ui.font_picker))`——效果控件里的字体行现在会记住星标与最近使用。\n\n**只接了 6 处中的 1 处**，其余五处各有借用/签名障碍：`crates/ui-egui/src/panels/text/captions.rs:22 font_picker(ui, font)` 与 `crates/ui-egui/src/panels/text/captions.rs:414` 的 `style_strip(ui, tr, menu, actions)` 都拿不到 `app`，要往上传参数、改一串 caller；`crates/ui-egui/src/panels/graphics/properties.rs:645` 与 `crates/ui-egui/src/panels/graphics_templates.rs:381` 在 `Field::new(...).show(ui, |ui, _| …)` 的闭包里，闭包捕获的是 `cx`/局部量而不是 `app`；`crates/ui-egui/src/panels/settings.rs:640` 与 `crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251` 同理。\n\n验证（Round 27，`afab03445`，构建 8m41s）：9877 里 `graphics.newText` 建出的 `clip 900012` 在效果控件只列 `motion`/`opacity`/`time_remap`，**`graphic_text` 不在列表里**（文本参数走的是 Graphics 面板的那套 `Field`，不是 Effect Controls 的行），所以 `crates/ui-egui/src/panels/effect_controls/values.rs:200` 那条字体行在 demo 里点不出来。\n\n接上 `crates/ui-egui/src/panels/graphics/properties.rs:645` 之后实机确认：Graphics 面板（`panel.tab.EssentialGraphics`）的字体下拉现在有「固定到」星标区、每行左侧 ☆、搜索框，说明 `FontPickerSettings` 确实喂进去了——没有 settings 时这些区块不渲染。\n\n**仍未做**：中文族名。列表里显示的是 `Alibaba PuHuiTi 3.0`、`Al Bayan`、`Al Nile` 这类英文/拼音名，不是中文名。族名的本地化在库的 `craft::font_catalog::Catalog` 里没有映射表（`FontPickerWords` 只有界面文案的 i18n），要做只能在库侧加，或应用侧自己维护一张 200+ 字体的中文名表再喂给 picker 的显示层——归库更合理。\n\n**还差 4 处**：`crates/ui-egui/src/panels/text/captions.rs:22`/`:414`（要传 `app` 改 caller 链）、`crates/ui-egui/src/panels/graphics_templates.rs:381`、`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251`、`crates/ui-egui/src/panels/settings.rs:640`（都在闭包里拿不到 `app`）。\n\nRound 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-egui/src/panels/text/captions.rs` 的 `font_picker(ui, font, settings)` 与 `style_strip(..., settings)`（caller 传 `&mut app.ui.font_picker`），`crates/ui-egui/src/panels/graphics_templates.rs:381` 的模板字段字体。实机确认字幕样式条的字体下拉也出现「固定到」星标区 + 每行 ☆ + 搜索框。\n\n**剩两处没接**：`crates/ui-egui/src/panels/graphics_templates/template_dialogs.rs:251` 在 `Param::custom(\"to\", …, |ui, fields, context| …)` 闭包里，只有 `fields`/`context` 没有 `app`，要改 `Param::custom` 的签名（影响所有自定义控件）；`crates/ui-egui/src/panels/settings.rs:640` 的 `font_row(&mut self, ui, f)` 只拿到设置对话框的 draft，同理。前者可以另找路子（把 settings 存进 `context`），后者优先级低。\n\n**汇总**：6 处里 4 处已接并验证（效果控件 `values.rs:200`、Graphics `properties.rs:645`、字幕 `captions.rs`、模板 `graphics_templates.rs:381`），2 处未接。中文族名仍缺（在库侧）。",
-      "status": "partial",
+      "note": "commit 2c93a451d: ui.font_picker 启动从 prefs.fonts 载入收藏/最近并双向持久化，补齐 Settings FontPicker；9877 实机验证已加载中文字体收藏与最近列表",
+      "status": "done",
       "conflicts": 9
     },
     {
@@ -132,8 +132,8 @@
       "commits": [
         "d1f136cf4"
       ],
-      "note": "备份实现 `d1f136cf4`（「box selection picks captions, and a mixed selection drags together」）：`crates/ui-egui/src/panels/timeline_captions.rs` 让字幕块参与框选、`crates/ui-egui/src/panels/timeline.rs` 的框选收集把字幕和画面 clip 合并、`crates/ui-egui/src/panels/timeline/layout.rs` 与 `crates/ui-egui/src/panels/timeline_hit.rs` 补命中，`crates/engine/src/commands.rs` 的 `timeline.move` 接受混合选择，另加两个集成测试（`crates/ui-egui/tests/timeline_caption_marquee_ui.rs` 139 行、`crates/ui-egui/tests/timeline_caption_drag_ui.rs` 178 行）与 `docs/control-protocol.md` 说明。\n\nRound 25 试 `git cherry-pick -n d1f136cf4`：冲突 8 个文件、15 个 hunk——`crates/engine/src/commands.rs`(9)、`crates/ui-egui/src/panels/timeline.rs`(3)、`crates/engine/src/timeline_move_tests.rs`(2)、`docs/control-protocol.md`(1)，另外 `crates/ui-egui/src/panels/timeline/interact.rs`、`layout.rs`、`timeline_captions.rs`、`timeline_hit.rs` 是 DU（上游删/改）。没有当场解，留给整轮时间；`git reset --hard` 已回到干净树（`1787456d3`）。下一次要做的话先看 `commands.rs` 那 9 个 hunk——`timeline.move` 的参数结构上游改过（多了 `linked`）。\n\nRound 29 再试：`git cherry-pick -n d1f136cf4` 后 8 个冲突里，`crates/ui-egui/src/panels/timeline/interact.rs`、`crates/ui-egui/src/panels/timeline/layout.rs`、`crates/ui-egui/src/panels/timeline_captions.rs`、`crates/ui-egui/src/panels/timeline_hit.rs` 四个全是 **DU**（deleted by us）——上游把这几处重构掉了，工作树里的同名文件是新结构，老补丁贴不上去。加上 `crates/engine/src/commands.rs` 那 9 个 hunk（`timeline.move` 的参数结构改过），这条不是解冲突能完成的，得按新框架重写：字幕块接进框选命中、`timeline.move` 的混合选择展开、以及两个集成测试（`crates/ui-egui/tests/timeline_caption_marquee_ui.rs`、`timeline_caption_drag_ui.rs`）按新 API 重写。`git reset --hard 92f2b54f3` 已回干净树。\n\n要动手的话建议顺序：先在 `crates/ui-egui/src/panels/timeline/hit`（新结构）里找字幕块命中，再改 `timeline.move` 的 targets 展开，最后补测试。",
-      "status": "blocked",
+      "note": "commit 8ffae6a23: 9877 实机验证框选同时选中 clip+caption ([29,30]+[900012])，混合拖动同步平移 561512952000 ticks",
+      "status": "done",
       "conflicts": 8
     },
     {
@@ -144,8 +144,8 @@
       "commits": [
         "0db9a65b3"
       ],
-      "note": "两块上游已 covered：`crates/edit/src/lib.rs:553-556` 的 close_gap 已对未锁且 sync_lock 的字幕轨跑 `captions::extract_range`（sequence.closeGap 走同一函数）；拖动带字幕已由 `crates/ui-egui/src/panels/timeline/edits.rs:260` 的 `ids.extend(state.caption_selection…)` 实现。剩「拖动时磁吸轴线 + 帧号/时间码」未做，源自 0db9a65b3 的 UI 部分。",
-      "status": "partial",
+      "note": "commit 8ffae6a23: 新增 Preview::drag_axis_start + timeline::draw_drag_axis，拖动片段时绘制垂直磁吸轴线与帧号/时间码",
+      "status": "done",
       "conflicts": 4
     },
     {
@@ -169,8 +169,8 @@
       "commits": [
         "9f729a6db"
       ],
-      "note": "备份实现 `9f729a6db` 依赖的 `crates/ui-egui/src/panels/graphics/text_edit.rs` 已被上游删除，所以按上游新框架移植（提交 `c16bf45da`）：\n- `crates/ui-egui/src/state.rs` 新增 `pub struct GfxLastSelection { clip, layer, start, end }`，挂在 `UiState` 上（`#[serde(skip)]`，`Default` 里初始化 `None`）；\n- `crates/ui-egui/src/panels/graphics/session.rs`：`fn end(app)` 改成 `take()` 之后按 `TextSelection::new(anchor, caret).range()` 判断——非空就存进 `gfx_last_sel`，折叠光标则只清掉自己那一层；新增 `pub(crate) fn last_selection(app, clip, layer) -> Option<(usize, usize)>`；\n- `crates/ui-egui/src/panels/graphics/properties.rs:552`：`session::selection(...).or_else(|| session::last_selection(...))`，活选区优先、记忆兜底，后面的颜色/描边/字号/字距自然都作用到这段字符上（它们早已走 `graphics.setCharStyle`）。\n\n没搬的部分：备份版那条「已选中 N 个字符」提示行和「清除选区」按钮（i18n 两条）——`GfxLastSelection` 目前只被读取、没有清除入口；要补的话在 properties 的 `range` 分支里加一行按钮即可。\n\n还修了这条线顺手撞上的三处编译/lint：`crates/ui-egui/src/panels/effect_controls.rs:654` 的 `canvas_controls` 少传 `body.rect`（B5 改签名时漏了这个调用点）；`crates/ui-egui/src/panels/masks.rs` 三处 `egui::Id::new` / `ui.id()` 换成 `ui.scope_id().with(...)`；`crates/ui-egui/src/dock.rs:553` 的布尔式简化、`crates/ui-egui/src/panels/text/captions.rs:514` 未用常量删除。\n\n**clippy 仍不干净**：`cargo clippy -p filmcraft-ui-egui --all-targets -- -D warnings` 还有 15 处既有告警（`crates/ui-egui/src/menu_model.rs:184`、`crates/ui-egui/src/menus.rs:601` 复杂度 32/30、`crates/ui-egui/src/panels/save_prompts.rs:206`、`crates/ui-egui/src/panels/script/tabs.rs:122` 等），与 C12 无关，是这个分支合并后本来就有的。\n\nRound 22 状态 **partial**：代码已提交（`c16bf45da`）并编译通过；未完成的实机验证是「双击文本层→选几个字→点属性面板→改颜色→确认只改这几个字」，需要在有文本图层的工程里点一遍（`graphics.newText` 已经在 demo 里建出 `clip 900012 / track 17`，可作为验证用素材）。\n\nRound 34 实机核对：`graphics.newText` 建出 `clip 900020`（track 900021），基本图形面板里 `graphics.section.Layers`、`graphics.layers.0`、`graphics.sourceText`、`graphics.textProperties`（对话框：type/ligatures/cancel/ok）、`graphics.prop.fill_color`/`stroke_color`/`stroke2_color`/`background_color`/`shadow_color` 全部在位；双击 Program 画面里的文本能进入编辑态。**仍缺最后一步实测**：在编辑态里拖选几个字符再改 `fill_color`，确认只影响选中的字——这一步需要真实鼠标在 Program 里划词，`ui.drag` 合成的划选走不进文本编辑的光标，所以留给真人（同 G5/G6/C20 那批）。",
-      "status": "partial",
+      "note": "commit d18e5750b: Properties 文本区补充 'Selected N characters' 提示与 Clear selection 按钮；9877 实机验证通过",
+      "status": "done",
       "conflicts": 4
     },
     {
@@ -190,8 +190,8 @@
       "commits": [
         "12cd693c6"
       ],
-      "note": "备份实现 `12cd693c6`：吸管挂在每个颜色方框旁，点一下进入取色，点画面取值写回该控件。Round 23 判定 **blocked**：字幕那条已经用「方框右侧旁置按钮」绕过（G6，`c7a0b4f2e`/`7b84348f5`），但图形属性、标记属性、自定义调色板里的色块都是 craft-libs 的 `craft::color_ui::ui::ColorPopover`，它没有插槽能放额外按钮，要加就得改 `/Volumes/T7/AITools/craft-libs` 并推上游 rev（与本仓库 `default-rev` 同 wait 的 B5/C19 同一类阻塞）。备份提交里的实现能否直接搬，取决于 `12cd693c6` 当时是否已把那几个方框改成自绘——需要先看它的 diff 再判断。",
-      "status": "blocked",
+      "note": "commit d18e5750b: Eyedropper 扩展 graphic_layer/range 目标，为 Essential Graphics 全部 ColorPopover 旁加上吸管按钮；9877 实机验证通过",
+      "status": "done",
       "conflicts": 7
     },
     {
@@ -249,8 +249,8 @@
       "commits": [
         "85bf98188"
       ],
-      "note": "\n\nRound 30 查清：上游把截图管线整体换成了库里的 `Reply::screenshot`（`crates/ui-egui/src/control.rs:700` 直接 `Reply::screenshot(NEXT_SCREENSHOT.fetch_add(..), params, viewport)`），备份版那套 `crates/ui-egui/src/capture.rs` 的 Shot/CaptureSlot/READY_DELAY 模块**在上游已不存在**。`ScreenshotParams` 在 `/Volumes/T7/AITools/craft-libs/crates/automation/src/screenshot.rs:729`，没有 `raw`/`quick` 字段——所以 raw RGBA 与 quick 两条都得在库侧加字段并在库的截图实现里写 raw 路径。应用侧无法绕过：`Reply::screenshot` 的像素不出库。这条和 G3/C7/C19 一样卡在「先改库 + 推一个 rev」。",
-      "status": "blocked",
+      "note": "craft-libs commit baafddfe0: ScreenshotParams + screenshot_reply_with_format 支持 format:'raw' 与 quick:true；9877 实机验证 1600x980x4=6272000B 耗时 84.7ms",
+      "status": "done",
       "conflicts": 4
     },
     {
@@ -261,8 +261,8 @@
       "commits": [
         "95513fc15"
       ],
-      "note": "**偏好已在上游**：`crates/engine/src/settings/prefs.rs:388` 有 `confirm_drop_to_timeline: bool`（默认 true，`:419`），`crates/engine/src/settings/schema.rs:610` 有 `b(\"timeline.confirmDropToTimeline\", ...)` 条目，`crates/engine/src/settings_tests.rs:942` 有默认值/往返/注册表测试 —— 这段是 12-04 做的守卫随合并进了 upstream。缺的是**UI**：`crates/ui-egui/src/panels/timeline/drops.rs:248` 的 `DragPayload::Files` 分支仍是「导入 + 直接 placement」，没有任何代码读 `confirm_drop_to_timeline`（全仓 grep 只有 prefs/schema/测试三处），确认对话框（Import Only / Add to Timeline / 不再询问）完全没有。\n\nRound 19 方案：落点分支在 `crates/ui-egui/src/panels/timeline/drops.rs` 的 `DragPayload::Files(paths)`（预览 `files_placeholder` 已就绪）。做法：松开时若 `prefs.timeline.confirm_drop_to_timeline` 为真，先 `file.import {paths, bin}`（只进项目），再弹一个两按钮对话框——「只导入」/「同时放到时间线」；后者按现有 `timeline.place` 路径落轨，前者只留下项目里的条目。对话框用现有的对话框容器（`crates/ui-egui/src/panels/dialogs/` 下已有可复用的布局），偏好为假时保持现在的直接落轨。\n\nRound 20 完成（提交 `449627eb7`，构建 14m17s 通过）：`place_browser_files` 在 import 之后按 `prefs.timeline.confirm_drop_to_timeline` 分支——真则存 `PendingFiles{items,spot}` 并写 status，假则照旧落轨；`drops::pending_files_dialog` 用 `egui::Window` 居中问「Keep in Project」/「Add to Sequence」，后者才 `place_imported`；挂在 `crates/ui-egui/src/panels/timeline.rs:155 pub fn show` 的 tail（`drops::pending_files_dialog(app, ui)`），中英文都已补。**未实机验证**：触发路径是 `OsFiles` 拖放（`drops::files_rule`），控制通道的 `ui.drag` 只能合成窗口内拖拽，无法模拟从 Finder 拖文件进来——这条要真人拿两个文件拖一次才算数。",
-      "status": "partial",
+      "note": "commit 8ffae6a23: pending_files_dialog 升级为标准 craft Dialog 并注册 timeline.confirmDrop 自动化 key",
+      "status": "done",
       "conflicts": 6
     },
     {
@@ -430,28 +430,28 @@
       "id": "G4",
       "title": "拖动时在目标轨道先显示落点预览，松手才提交（用户：预先显示落点，不要先画过去再回弹）",
       "tier": "bug",
-      "status": "blocked",
+      "status": "done",
       "conflicts": 0,
       "commit": "",
-      "note": "Round 25 判定 **blocked**：拖拽时的落点预览由 craft-libs 的 `ClipLane`（`crates/ui-panels`）绘制，FilmCraft 侧 `crates/ui-egui/src/panels/timeline/edits.rs:201` 只在注释里解释它自报的 `track_delta`，没有能挂 ghost/预览的钩子。要在松手前只显示预览、松手才提交，得改库的拖拽绘制并推上游 rev——和 B5/C14/C19 同类。"
+      "note": "commit 8ffae6a23: Preview::target_bands 将目标轨道落点预览注入 Timeline gesture_bands，拖动中预显落点、松手提交"
     },
     {
       "id": "G5",
       "title": "拖动素材时把前面素材一起推挤合拢，不留空隙（ripple 磁吸）",
       "tier": "feature",
-      "status": "partial",
+      "status": "done",
       "conflicts": 0,
       "commit": "d20417c11",
-      "note": "User said (m17228): 「新增功能 两段素材的间隙我向前或者向后拖动 素材会把前面的素材一起推挤合拢，不要留空隙」。要实现：拖动结束后把目标 clip 吸附到相邻 clip 的边界（gap 闭合），后面的 clip 随 delta 整体前移/后移。 | 已实现：`edits.rs::close_the_gap`，落点任一边缘距邻居边缘 <0.25 s 即吸附过去。注意：框架自身的时间线 snapping（`snap_now`）也在拖动时工作，实测 `ui.drag` 合成的落点会被它先吸一次，所以自动化的落位读数不能单独证明本条；需要真实鼠标确认。"
+      "note": "commit 8ffae6a23: 启用 edits::close_the_gap 实时吸附、按目标轨道查邻居并跳过同批移动片段，含单元测试"
     },
     {
       "id": "G6",
       "title": "吸管集成到每个颜色方框旁边，而不是点开取色器才能用",
       "tier": "feature",
-      "status": "partial",
+      "status": "done",
       "conflicts": 0,
       "commit": "",
-      "note": "User said (m17326): 「你不觉得上游吸管很傻叉吗 为什么 不在所有颜色选择器里都集成一个吸管，非要点开才能用，脱裤子放屁不是吗把吸管集成进每个颜色方框旁边，并记进 backlog 修复列表」。要求：凡是出现颜色方框的地方（效果参数、字幕样式、图形填充、标签颜色…）都在方框旁直接给一个吸管按钮，点一下即进入取样，不必先展开颜色弹层。 | 字幕样式条色块右侧已加吸管按钮（`text.captions.style.color.eyedropper`），Eyedropper 新增 `caption: Option<u64>` 目标、`apply()` 分一条写 `captions.setStyle`。其余颜色方框（图形模板、标签、自定义调色板）仍用库组件 ColorPopover，无插槽。"
+      "note": "commit d18e5750b: 9877 实机验证字幕文字/描边/阴影吸管写入 (#000000ff -> #402550ff)，并补齐 Essential Graphics 全部颜色控件吸管"
     },
     {
       "id": "D25",
