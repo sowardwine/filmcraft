@@ -29,6 +29,9 @@ pub struct EyedropperSession {
     /// The armed clip's effects when the tool was armed: a pick writes only while they are the same, so an effect
     /// that moved into the armed slot is not the one that gets the colour.
     effects: Option<Vec<String>>,
+    /// macOS native full-screen magnifier (`NSColorSampler`): works anywhere on any display with zero decode wait.
+    #[cfg(target_os = "macos")]
+    screen: Option<filmcraft_platform::screen_sampler::ScreenSampler>,
     pub(crate) focus: bool,
 }
 
@@ -83,8 +86,42 @@ pub fn arm(app: &mut FilmcraftApp, target: Eyedropper) {
         .escape_dismisses(),
     );
     session.focus = true;
+    // On macOS, launch the native system colour magnifier (`NSColorSampler`) for interactive picks so the
+    // user can sample anywhere on screen (Program, Source, reference images, browser) immediately with no
+    // screen-recording permission or frame-decode delay. Skip during synthetic control passes so automated
+    // `ui.click` tests continue to sample the Program canvas directly.
+    #[cfg(target_os = "macos")]
+    if !app.synthetic_pass {
+        session.screen = filmcraft_platform::screen_sampler::start();
+    }
     app.ui.eyedropper = Some(target);
     app.eyedropper = session;
+}
+
+/// Poll an active native screen colour sampler (`NSColorSampler`) each frame and apply the picked colour.
+pub fn poll_screen_sampler(app: &mut FilmcraftApp, ctx: &egui::Context) {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(sampler) = app.eyedropper.screen.as_ref() else { return };
+        match sampler.poll() {
+            Some(Some(rgb)) => {
+                if let Some(armed) = app.ui.eyedropper.take() {
+                    apply(app, &armed, eyedropper_value(rgb));
+                }
+                app.eyedropper = EyedropperSession::default();
+                ctx.request_repaint();
+            }
+            Some(None) => {
+                disarm(app);
+                ctx.request_repaint();
+            }
+            None => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(30));
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, ctx);
 }
 
 /// The sampling frame's key: the Program frame of `seq` at `frame`, at a revision of its own for the session
@@ -102,12 +139,13 @@ pub fn prepare(app: &mut FilmcraftApp) {
         *slot = None;
     }
     let Some(armed) = app.ui.eyedropper.clone() else { return };
-    // A caption pick has no effect to watch: the track's style is what it writes.
-    if armed.caption.is_some() {
+    // Non-effect targets (captions, graphic layers, templates) have no effect slot to guard or disable.
+    let is_effect_param = armed.caption.is_none() && armed.graphic_layer.is_none() && armed.template_control.is_none();
+    if !is_effect_param {
         app.eyedropper.effects = None;
     }
     // An armed tool whose clip's effects changed would write to whichever effect now holds the slot.
-    let effects = effects_of(app, armed.clip);
+    let effects = is_effect_param.then(|| effects_of(app, armed.clip)).flatten();
     match &app.eyedropper.effects {
         None => app.eyedropper.effects = effects,
         Some(known) if Some(known) != effects.as_ref() => {
@@ -129,21 +167,25 @@ pub fn prepare(app: &mut FilmcraftApp) {
     if image.is_none() {
         // the effect-off project is copied once per frame asked for: later passes ask again with the same copy, which
         // the frame server takes as the same request (and queues again if it failed)
-        let project = match &app.eyedropper.snapshot {
-            Some((asked, project)) if *asked == key => Arc::clone(project),
-            _ => {
-                let mut project = (*app.session.project).clone();
-                if let Some(effect) = project
-                    .sequence_mut(seq)
-                    .and_then(|q| q.find_item_mut(filmcraft_project::ClipId(armed.clip)))
-                    .and_then(|(_, item)| item.effects.get_mut(armed.effect))
-                {
-                    effect.enabled = false;
+        let project = if is_effect_param {
+            match &app.eyedropper.snapshot {
+                Some((asked, project)) if *asked == key => Arc::clone(project),
+                _ => {
+                    let mut project = (*app.session.project).clone();
+                    if let Some(effect) = project
+                        .sequence_mut(seq)
+                        .and_then(|q| q.find_item_mut(filmcraft_project::ClipId(armed.clip)))
+                        .and_then(|(_, item)| item.effects.get_mut(armed.effect))
+                    {
+                        effect.enabled = false;
+                    }
+                    let project = Arc::new(project);
+                    app.eyedropper.snapshot = Some((key, Arc::clone(&project)));
+                    project
                 }
-                let project = Arc::new(project);
-                app.eyedropper.snapshot = Some((key, Arc::clone(&project)));
-                project
             }
+        } else {
+            Arc::clone(&app.session.project)
         };
         app.frames.request_in_view(key, rate.tick_of(frame), EYEDROPPER_SCALE, &project, SAMPLING_VIEW);
     } else {
@@ -211,6 +253,14 @@ fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {
         let bytes: Vec<u8> = value.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
         let field = armed.caption_field.as_deref().unwrap_or("color");
         if let Err(error) = app.session.execute("captions.setStyle", json!({"track": track, field: bytes})) {
+            app.ui.status = error.to_string();
+        }
+        return;
+    }
+    if let Some(control) = armed.template_control.as_deref() {
+        let [r, g, b, _] = value.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let hex = format!("#{r:02x}{g:02x}{b:02x}");
+        if let Err(error) = app.session.execute("graphics.template.set", json!({"clip": armed.clip, "control": control, "value": hex})) {
             app.ui.status = error.to_string();
         }
         return;
@@ -291,6 +341,7 @@ mod tests {
             graphic_layer: None,
             graphic_char_key: None,
             graphic_range: None,
+            template_control: None,
             clip: 7,
             effect,
             param: "color".into(),
@@ -317,6 +368,7 @@ mod tests {
             graphic_layer: None,
             graphic_char_key: None,
             graphic_range: None,
+            template_control: None,
             clip: 7,
             effect: 2,
             param: "color".into(),

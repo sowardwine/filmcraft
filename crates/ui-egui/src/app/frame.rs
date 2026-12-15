@@ -67,6 +67,7 @@ impl FilmcraftApp {
         // not poll a background queue.
         panels::tts::follow_selection(self);
         panels::graphics::session::reconcile(self);
+        panels::eyedropper::poll_screen_sampler(self, &ctx);
         self.sync_font_picker_load();
         // One request per bring-forward: this pass's dock runs all pass it, and a later pass does
         // not take the stacking back.

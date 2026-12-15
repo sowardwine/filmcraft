@@ -335,6 +335,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 graphic_layer: None,
                 graphic_char_key: None,
                 graphic_range: None,
+                template_control: None,
                 clip: 0,
                 effect: 0,
                 param: String::new(),

@@ -188,7 +188,7 @@ fn close_the_gap(seq: &Sequence, tid: TrackId, moving: &[u64], orig_start: Tick,
     best
 }
 
-fn clip(app: &mut FilmcraftApp, ctx: &egui::Context, event: &EditEvent<ClipEdit>) {
+fn clip(app: &mut FilmcraftApp, _ctx: &egui::Context, event: &EditEvent<ClipEdit>) {
     match event {
         // a running drag is previewed, not applied
         EditEvent::Begin { .. } | EditEvent::Update { .. } | EditEvent::Cancel { .. } => {

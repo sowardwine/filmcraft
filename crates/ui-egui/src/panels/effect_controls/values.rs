@@ -160,6 +160,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, target: &ParamTarg
                         graphic_layer: None,
                         graphic_char_key: None,
                         graphic_range: None,
+                        template_control: None,
                         clip: clip.0,
                         effect: *idx,
                         param: pd.id.to_owned(),

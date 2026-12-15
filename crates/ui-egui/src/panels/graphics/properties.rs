@@ -298,6 +298,7 @@ impl Ctx<'_> {
             graphic_layer: Some(self.layer),
             graphic_char_key: char_style_key(id).map(str::to_owned),
             graphic_range: self.range,
+            template_control: None,
             clip: self.clip.0,
             effect: self.eidx,
             param: id.to_owned(),

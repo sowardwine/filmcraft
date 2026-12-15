@@ -398,6 +398,8 @@ pub struct Eyedropper {
     /// Character style key and selection range for Type-tool partial-text colouring.
     pub graphic_char_key: Option<String>,
     pub graphic_range: Option<(usize, usize)>,
+    /// When set, the pick fills this graphics template control (`graphics.template.set`).
+    pub template_control: Option<String>,
     pub clip: u64,
     pub effect: usize,
     pub param: String,
