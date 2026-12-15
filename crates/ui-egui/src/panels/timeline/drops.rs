@@ -91,7 +91,6 @@ fn destination(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, so
     (has && carries(kind)).then_some(Dest::New(kind))
 }
 
-
 /// Whether `track` already shows a clip other than `item` at `at`, so a Source drop beside it needs a track of its own.
 fn held_by_another(app: &FilmcraftApp, seq: &Sequence, track: TrackId, at: filmcraft_time::Tick, item: ItemId) -> bool {
     let _ = app;

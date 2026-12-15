@@ -315,7 +315,8 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
                                 point.x >= 0.0 && point.y >= 0.0 && point.x < doc.x1 && point.y < doc.y1
                             }));
                     }
-                    if armed {                        if let Some(tool) = crate::panels::eyedropper::tool(app) {
+                    if armed {
+                        if let Some(tool) = crate::panels::eyedropper::tool(app) {
                             hosted = Some(ToolHost::new().run(ui, &pass, tool));
                         }
                     } else if which == Which::Program && app.mask_pen.is_some() {

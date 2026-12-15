@@ -411,11 +411,7 @@ impl ct::TimelineModel for SequenceModel<'_> {
             let copying = preview.copying();
             // The captions a drag carries, at the ranges the drop gives them: the bars that stay are cut where
             // those ranges land, as `clear_range` cuts them on release.
-            let carried: Vec<(Tick, Tick)> = tr
-                .captions
-                .iter()
-                .filter_map(|c| preview.span(ClipId(c.id.0)).map(|(s, d, _)| (s, s + d)))
-                .collect();
+            let carried: Vec<(Tick, Tick)> = tr.captions.iter().filter_map(|c| preview.span(ClipId(c.id.0)).map(|(s, d, _)| (s, s + d))).collect();
             let min = self.seq.settings.frame_rate.frame_duration();
             for c in &tr.captions {
                 // A caption follows the pointer while it is dragged or trimmed: the preview span is what the
