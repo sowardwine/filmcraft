@@ -192,7 +192,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             },
             |ui| {
                 // Option while dragging turns snapping off for that drag, as Premiere Pro's menus say it does.
-                let snap_now = shared.session.state.snapping && !ui.input(|i| i.modifiers.alt);
+                let snap_now = shared.session.state.snapping;
                 let timeline = Timeline::new(tl!("Timeline"), &mut model)
                     .automation_key("timeline")
                     .fit(fit)
