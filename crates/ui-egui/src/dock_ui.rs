@@ -261,10 +261,11 @@ impl FilmcraftApp {
         self.dock_focus = focus;
     }
 
-    /// Brings `kind`'s tab to the front of its docked group when playback moves to it, so a group that
-    /// holds both monitors shows the picture being played. The key focus stays where it was.
+    /// Brings `kind`'s tab to the front of its group (docked or floating) when playback moves to it,
+    /// so a group that holds both monitors shows the picture being played. The key focus stays where it was.
     pub(crate) fn raise_panel(&mut self, kind: PanelKind) {
-        if self.ui.dock.is_visible(kind) || tab_group(&self.ui.dock, kind).is_none() {
+        let in_group = tab_group(&self.ui.dock, kind).is_some() || self.ui.dock.floating.iter().any(|window| window.contains(&kind));
+        if self.ui.dock.is_visible(kind) || !in_group {
             return;
         }
         let focus = self.dock_focus;
@@ -699,5 +700,19 @@ mod tests {
             {"panel": "Properties", "open": false, "height": null}, {"panel": "Program", "open": false, "height": null}]}}, "floating": []}))
         .unwrap();
         assert_eq!(tab_group(&accordion, PanelKind::Program), None, "an accordion");
+    }
+
+    /// #10: When Source and Program share a floating tab group, `raise_panel(Program)` brings Program to the front.
+    #[test]
+    fn raise_panel_activates_hidden_tab_in_floating_window() {
+        use crate::dock::LayoutExt as _;
+        let ctx = egui::Context::default();
+        let mut app = crate::FilmcraftApp::new(filmcraft_engine::Session::default(), &ctx);
+        app.apply_dock(Action::float(PanelKind::Program, crate::dock::rect_of([0.0, 0.0, 800.0, 600.0]))).unwrap();
+        app.run_panel_command(&ctx, "window.panel.dock", &serde_json::json!({"panel": "source", "anchor": "program", "zone": "tab"})).unwrap();
+        app.apply_dock(Action::activate(PanelKind::Source)).unwrap();
+        assert!(!app.ui.dock.is_visible(PanelKind::Program));
+        app.raise_panel(PanelKind::Program);
+        assert!(app.ui.dock.is_visible(PanelKind::Program), "Program tab should become visible when raised");
     }
 }

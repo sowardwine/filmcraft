@@ -162,7 +162,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     // The panel's container response carries no click sense, so a context menu hung on it never opens. This area
     // registers before the widgets inside, which therefore win the pointer; only a press on bare panel space (or the
     // secondary button over a row) reaches it.
-    let menu_area = ui.interact(rect, ui.id().with("effectControls.menu"), egui::Sense::click());
+    let menu_area = ui.interact(rect, ui.scope_id().with("effectControls.menu"), egui::Sense::click());
     let shown = DropAction::<crate::drag::DragPayload>::new(move |payload| {
         let crate::drag::DragPayload::Effect(effect) = payload else { return false };
         has_clip
