@@ -391,6 +391,8 @@ pub struct RangeDraft {
 pub struct Eyedropper {
     /// When set, the pick fills this caption track's colour (`captions.setStyle`) instead of an effect parameter.
     pub caption: Option<u64>,
+    /// The caption style colour the pick fills (`color`, `shadowColor`, `outlineColor`); `None` is `color`.
+    pub caption_field: Option<String>,
     pub clip: u64,
     pub effect: usize,
     pub param: String,

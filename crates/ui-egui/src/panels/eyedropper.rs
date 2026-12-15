@@ -63,7 +63,8 @@ pub fn arm(app: &mut FilmcraftApp, target: Eyedropper) {
             };
             if !point[0].is_finite() || !point[1].is_finite() || point[0] < 0.0 || point[1] < 0.0 || point[0] >= frame.width || point[1] >= frame.height {
                 return None;
-            }            let Some(image) = frame.image.as_ref() else {
+            }
+            let Some(image) = frame.image.as_ref() else {
                 // the frame is still being made: the click waits for it (`prepare` completes it)
                 if let Ok(mut waiting) = waiting.lock() {
                     *waiting = Some(([point[0] / frame.width, point[1] / frame.height], frame.key));
@@ -143,7 +144,8 @@ pub fn prepare(app: &mut FilmcraftApp) {
                 app.eyedropper.snapshot = Some((key, Arc::clone(&project)));
                 project
             }
-        };        app.frames.request_in_view(key, rate.tick_of(frame), EYEDROPPER_SCALE, &project, SAMPLING_VIEW);
+        };
+        app.frames.request_in_view(key, rate.tick_of(frame), EYEDROPPER_SCALE, &project, SAMPLING_VIEW);
     } else {
         app.eyedropper.snapshot = None;
     }
@@ -185,7 +187,8 @@ pub fn disarm(app: &mut FilmcraftApp) {
 }
 
 /// Clear the armed state and the slot after a pick or a dismissal.
-pub fn finish(app: &mut FilmcraftApp) {    let Some(tool) = app.eyedropper.tool.as_mut() else { return };
+pub fn finish(app: &mut FilmcraftApp) {
+    let Some(tool) = app.eyedropper.tool.as_mut() else { return };
     let cancelled = tool.cancelled();
     let pick = tool.take();
     if cancelled {
@@ -203,9 +206,11 @@ pub fn finish(app: &mut FilmcraftApp) {    let Some(tool) = app.eyedropper.tool.
 }
 
 /// Write the picked `value` to the armed parameter, while the armed clip still has the effects it had when armed.
-fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {    if let Some(track) = armed.caption {
+fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {
+    if let Some(track) = armed.caption {
         let bytes: Vec<u8> = value.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
-        if let Err(error) = app.session.execute("captions.setStyle", json!({"track": track, "color": bytes})) {
+        let field = armed.caption_field.as_deref().unwrap_or("color");
+        if let Err(error) = app.session.execute("captions.setStyle", json!({"track": track, field: bytes})) {
             app.ui.status = error.to_string();
         }
         return;
@@ -267,7 +272,7 @@ mod tests {
 
     #[test]
     fn sampling_keys_differ_for_every_revision_and_effect() {
-        let armed = |effect| crate::state::Eyedropper { caption: None, clip: 7, effect, param: "color".into(), mask: None };
+        let armed = |effect| crate::state::Eyedropper { caption: None, caption_field: None, clip: 7, effect, param: "color".into(), mask: None };
         let seq = filmcraft_project::ItemId(3);
         // an XOR of the revision and the effect index made these two the same key
         assert_ne!(sampling_key(seq, 10, 40, &armed(0)), sampling_key(seq, 10, 41, &armed(1)));
@@ -283,7 +288,7 @@ mod tests {
         let s = filmcraft_engine::Session::default();
         let frames = FrameServer::new(s.media.clone(), s.services.clone(), s.previews.clone(), 0);
         let seq = filmcraft_project::ItemId(3);
-        let armed = crate::state::Eyedropper { caption: None, clip: 7, effect: 2, param: "color".into(), mask: None };
+        let armed = crate::state::Eyedropper { caption: None, caption_field: None, clip: 7, effect: 2, param: "color".into(), mask: None };
         let program = FrameKey { target: Target::Sequence(seq), frame: 10, size: 500, revision: 40, draft: false };
         frames.request(program, Tick::ZERO, 0.5, &s.project, 0);
         frames.request_in_view(sampling_key(seq, 10, 40, &armed), Tick::ZERO, 0.5, &s.project, SAMPLING_VIEW);

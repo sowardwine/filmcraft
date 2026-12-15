@@ -88,10 +88,12 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let track = &seq.caption_tracks[track_idx];
 
     let ph = app.session.playhead();
+    let armed = app.ui.eyedropper.as_ref();
     let styles = StyleMenu {
         presets: app.session.caption_style_presets.all().iter().map(|preset| preset.name.clone()).collect(),
         can_paste: app.session.caption_style_clipboard.is_some(),
-        eyedropper: app.ui.eyedropper.as_ref().and_then(|armed| armed.caption),
+        eyedropper: armed.and_then(|armed| armed.caption),
+        eyedropper_field: armed.and_then(|armed| armed.caption_field.clone()),
     };
     let mut footer_actions = Vec::<(String, Value)>::new();
     let mut actions = Vec::<(String, Value)>::new();
@@ -326,7 +328,8 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
             open_preset_save(app, ui.ctx(), p["track"].as_u64().unwrap_or_default());
         } else if p["arm"].as_bool().unwrap_or(false) {
             let track = p["track"].as_u64().unwrap_or_default();
-            let target = crate::state::Eyedropper { caption: Some(track), clip: 0, effect: 0, param: String::new(), mask: None };
+            let field = p.get("field").and_then(Value::as_str).map(str::to_owned);
+            let target = crate::state::Eyedropper { caption: Some(track), caption_field: field, clip: 0, effect: 0, param: String::new(), mask: None };
             crate::panels::eyedropper::arm(app, target);
         } else {
             crate::panels::eyedropper::disarm(app);
@@ -347,6 +350,8 @@ struct StyleMenu {
     can_paste: bool,
     /// The caption track an armed eyedropper fills, so the strip shows its button lit.
     eyedropper: Option<u64>,
+    /// The caption style colour the armed eyedropper fills (`None` is the text colour).
+    eyedropper_field: Option<String>,
 }
 
 /// The Save Caption Style Preset form, bound to the track it was opened for: picking another track meanwhile does not
@@ -476,23 +481,15 @@ fn style_strip(
                 actions.push(("captions.setStyle".into(), json!({"track": tr.id.0, "color": [r, g, b, st.color[3]]})));
             }
         }
-        let armed = menu.eyedropper == Some(tr.id.0);
-        let toggle = ToggleButton::new(tl!("Eyedropper (pick a color from the Program monitor)"), Bind::given(armed))
-            .icon(IconSpec::svg(IconId::new("eyedropper")))
-            .icon_only()
-            .automation_key("text.captions.style.color.eyedropper")
-            .show(ui);
-        if toggle.value().is_some() {
-            actions.push((OPEN_CAPTION_EYEDROPPER.into(), json!({"track": tr.id.0, "arm": !armed})));
-        }
+        eyedropper_toggle(ui, tr.id.0, "color", menu, actions);
         let bg = craft::ui::choice::Checkbox::new(Bind::given(st.background)).label(tl!("Box")).automation_key("text.captions.style.background").show(ui);
         for event in &bg.events {
             if let EditEvent::Commit { after, .. } | EditEvent::Set { after, .. } = event {
                 actions.push(("captions.setStyle".into(), json!({"track": tr.id.0, "background": after})));
             }
         }
-        outline_controls(ui, tr, actions);
-        shadow_controls(ui, tr, actions);
+        outline_controls(ui, tr, menu, actions);
+        shadow_controls(ui, tr, menu, actions);
         offset_controls(ui, tr, actions);
         // Production's strip: a caption before each group, its segments by their letters, the full word as each
         // segment's hover text and description.
@@ -535,7 +532,7 @@ fn style_strip(
 
 /// A caption's shadow: a switch, its offset in pixels on both axes, its softness and its colour. Off writes a zero
 /// softness and leaves the offsets alone, so turning it back on restores the last look.
-fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
+fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &StyleMenu, actions: &mut Vec<(String, Value)>) {
     const DEFAULT_SOFTNESS: f32 = 6.0;
     let st = &tr.style;
     let track = tr.id.0;
@@ -602,6 +599,20 @@ fn shadow_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
             actions.push(("captions.setStyle".into(), json!({"track": track, "shadowColor": [r, g, b, a]})));
         }
     }
+    eyedropper_toggle(ui, track, "shadowColor", menu, actions);
+}
+
+/// A toggle that arms the eyedropper for one caption style colour (`color`, `shadowColor`, `outlineColor`).
+fn eyedropper_toggle(ui: &mut egui::Ui, track: u64, field: &str, menu: &StyleMenu, actions: &mut Vec<(String, Value)>) {
+    let armed = menu.eyedropper == Some(track) && menu.eyedropper_field.as_deref() == Some(field);
+    let toggle = ToggleButton::new(tl!("Eyedropper (pick a color from the Program monitor)"), Bind::given(armed))
+        .icon(IconSpec::svg(IconId::new("eyedropper")))
+        .icon_only()
+        .automation_key(format!("text.captions.style.{field}.eyedropper"))
+        .show(ui);
+    if toggle.value().is_some() {
+        actions.push((OPEN_CAPTION_EYEDROPPER.into(), json!({"track": track, "field": field, "arm": !armed})));
+    }
 }
 
 /// A caption nudged from its aligned spot, in percent of the frame: X and Y, so a subtitle can sit clear of a face or
@@ -635,7 +646,7 @@ fn offset_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, acti
 /// The track's subtitle outline (#5479): a switch, its width and its colour. Off is an outline of 0; turning it on
 /// takes the default width. The width and colour stay shown, greyed out, while the outline is off. A drag on the width
 /// is one edit, committed where it ends (the field's gesture: Escape cancels it).
-fn outline_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, actions: &mut Vec<(String, Value)>) {
+fn outline_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, menu: &StyleMenu, actions: &mut Vec<(String, Value)>) {
     const DEFAULT_WIDTH: f32 = 2.0;
     let st = &tr.style;
     let track = tr.id.0;
@@ -683,4 +694,5 @@ fn outline_controls(ui: &mut egui::Ui, tr: &filmcraft_project::CaptionTrack, act
             actions.push(("captions.setStyle".into(), json!({"track": track, "outlineColor": after.color.to_rgba().0})));
         }
     }
+    eyedropper_toggle(ui, track, "outlineColor", menu, actions);
 }
