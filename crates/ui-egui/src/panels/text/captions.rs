@@ -329,7 +329,17 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         } else if p["arm"].as_bool().unwrap_or(false) {
             let track = p["track"].as_u64().unwrap_or_default();
             let field = p.get("field").and_then(Value::as_str).map(str::to_owned);
-            let target = crate::state::Eyedropper { caption: Some(track), caption_field: field, clip: 0, effect: 0, param: String::new(), mask: None };
+            let target = crate::state::Eyedropper {
+                caption: Some(track),
+                caption_field: field,
+                graphic_layer: None,
+                graphic_char_key: None,
+                graphic_range: None,
+                clip: 0,
+                effect: 0,
+                param: String::new(),
+                mask: None,
+            };
             crate::panels::eyedropper::arm(app, target);
         } else {
             crate::panels::eyedropper::disarm(app);

@@ -55,6 +55,16 @@ pub(crate) fn last_selection(app: &FilmcraftApp, clip: u64, layer: usize) -> Opt
     app.ui.gfx_last_sel.filter(|sel| sel.clip == clip && sel.layer == layer).map(|sel| (sel.start, sel.end))
 }
 
+/// Clear both the live and remembered character selections for a layer.
+pub(crate) fn clear_selection(app: &mut FilmcraftApp, clip: u64, layer: usize) {
+    if app.ui.gfx_last_sel.is_some_and(|sel| sel.clip == clip && sel.layer == layer) {
+        app.ui.gfx_last_sel = None;
+    }
+    if let Some(edit) = app.ui.gfx_edit.as_mut().filter(|e| e.clip == clip && e.layer == layer) {
+        edit.anchor = edit.caret;
+    }
+}
+
 /// Return the nonempty selected character range for the requested layer.
 pub(crate) fn selection(app: &FilmcraftApp, clip: u64, layer: usize) -> Option<(usize, usize)> {
     let edit = app.ui.gfx_edit.as_ref().filter(|edit| edit.clip == clip && edit.layer == layer)?;

@@ -215,6 +215,19 @@ fn apply(app: &mut FilmcraftApp, armed: &Eyedropper, value: [f32; 4]) {
         }
         return;
     }
+    if let Some(layer) = armed.graphic_layer {
+        let [r, g, b, _] = value.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let hex = format!("#{r:02x}{g:02x}{b:02x}");
+        let res = if let (Some((start, end)), Some(key)) = (armed.graphic_range, armed.graphic_char_key.as_deref()) {
+            app.session.execute("graphics.setCharStyle", json!({"clip": armed.clip, "layer": layer, "start": start, "end": end, "style": {key: hex}}))
+        } else {
+            app.session.execute("graphics.set", json!({"clip": armed.clip, "layer": layer, "props": {&armed.param: hex}}))
+        };
+        if let Err(error) = res {
+            app.ui.status = error.to_string();
+        }
+        return;
+    }
     if app.eyedropper.effects.as_ref().is_some_and(|known| Some(known) != effects_of(app, armed.clip).as_ref()) {
         app.ui.status = tl!("Eyedropper: the clip's effects changed; arm it again").to_string();
         return;
@@ -272,7 +285,17 @@ mod tests {
 
     #[test]
     fn sampling_keys_differ_for_every_revision_and_effect() {
-        let armed = |effect| crate::state::Eyedropper { caption: None, caption_field: None, clip: 7, effect, param: "color".into(), mask: None };
+        let armed = |effect| crate::state::Eyedropper {
+            caption: None,
+            caption_field: None,
+            graphic_layer: None,
+            graphic_char_key: None,
+            graphic_range: None,
+            clip: 7,
+            effect,
+            param: "color".into(),
+            mask: None,
+        };
         let seq = filmcraft_project::ItemId(3);
         // an XOR of the revision and the effect index made these two the same key
         assert_ne!(sampling_key(seq, 10, 40, &armed(0)), sampling_key(seq, 10, 41, &armed(1)));
@@ -288,7 +311,17 @@ mod tests {
         let s = filmcraft_engine::Session::default();
         let frames = FrameServer::new(s.media.clone(), s.services.clone(), s.previews.clone(), 0);
         let seq = filmcraft_project::ItemId(3);
-        let armed = crate::state::Eyedropper { caption: None, caption_field: None, clip: 7, effect: 2, param: "color".into(), mask: None };
+        let armed = crate::state::Eyedropper {
+            caption: None,
+            caption_field: None,
+            graphic_layer: None,
+            graphic_char_key: None,
+            graphic_range: None,
+            clip: 7,
+            effect: 2,
+            param: "color".into(),
+            mask: None,
+        };
         let program = FrameKey { target: Target::Sequence(seq), frame: 10, size: 500, revision: 40, draft: false };
         frames.request(program, Tick::ZERO, 0.5, &s.project, 0);
         frames.request_in_view(sampling_key(seq, 10, 40, &armed), Tick::ZERO, 0.5, &s.project, SAMPLING_VIEW);
