@@ -14,7 +14,7 @@ use craft::timeline::ui::{HeaderLayout, Letterbox, MarkerNames, MarkerPlacement,
 use craft::ui::bars::BreadcrumbLook;
 use craft::ui::buttons::{ActiveLook, LinkLook, PushButtonLook, SwitchTones, TextToggleLook};
 use craft::ui::choice::ChoiceLook;
-use craft::ui::contract::{FormControls, HeadCaptionColon, UncaptionedRows};
+use craft::ui::contract::{CaptionInk, FormControls, HeadCaptionColon, UncaptionedRows};
 use craft::ui::controls::disclosure::DropdownArrow;
 use craft::ui::dialog::{DialogHeaderLook, DialogTitleAlign, PromptLook, RevertAnswerLook, SaveQuestionLook};
 use craft::ui::fonts::{EmbeddedFace, Family, FontRef, I18nScripts, SEMIBOLD, UiFonts};
@@ -138,6 +138,9 @@ pub fn root_env(selection: &Accepted, system: &SystemState, highlight: &str) -> 
     // Production drew the marker flags in the Timeline's ruler and on the monitors' scrub bars, over the work-area bar's
     // top edge, where a press took the marker (L-marker).
     env.values.set(MarkerPlacement::InRuler);
+    // Every field caption reads in the normal text ink: the parameter panels' labels are the user's targets for
+    // edits, so they read as white as the value and the text in FilmCraft's dark theme.
+    env.values.set(CaptionInk::Normal);
     // Production's monitors (Reference, Trim, Slip) stood their frames on the panel surface, with no black bars.
     env.values.set(Letterbox::Surface);
     // Each scope's plot fills its cell, its name over the plot.
