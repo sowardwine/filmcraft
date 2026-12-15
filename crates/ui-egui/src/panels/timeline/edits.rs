@@ -276,7 +276,11 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
             // The captions ride along in their own command: `timeline.move` refuses the whole move when one of the
             // captions cannot go that far, and a drag of a plain clip should not fail because a caption track is
             // locked. Sync-locked caption tracks still follow through the engine.
-            exec(app, "timeline.move", json!({"moves": moves, "insert": insert, "linked": false, "copy": copying}));
+            // A clip dragged onto another lands by pushing the rest along, not by covering it: an
+            // overwrite is what a drop used to do and is the report to fix (P0-B). Copy stays as the
+            // gesture asked (an Option-drag copies over what it lands on).
+            let move_insert = if copying { insert } else { true };
+            exec(app, "timeline.move", json!({"moves": moves, "insert": move_insert, "linked": false, "copy": copying}));
             // Track Select (A / Shift+A) forces its rows along, captions included: their own command keeps the text
             // in step with the bars, and a caption that cannot go that far no longer voids the clip move above.
             if !copying && !insert && !captions.is_empty() {

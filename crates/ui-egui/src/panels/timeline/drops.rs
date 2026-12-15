@@ -76,9 +76,11 @@ fn destination(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, so
         if !carries(track.kind) {
             return None;
         }
-        // A range dragged out of a Source monitor lands on a new track of that kind when the row under the pointer
-        // already holds a clip there: dropping it on top silently replaced a different track's picture.
-        if source.is_some() && held_by_another(app, seq, track.id, spot.at, item) {
+        // A drop onto a row that already holds a clip at that time lands on a new track of its kind instead of
+        // silently replacing the picture that was there — the same for a file from the Project or the Finder as
+        // for a range dragged out of a Source monitor. Hold nothing to insert; the row itself is only used when
+        // it is empty at the drop time.
+        if held_by_another(app, seq, track.id, spot.at, item) {
             return Some(Dest::New(track.kind));
         }
         let index = seq.tracks(track.kind).iter().position(|t| t.id == track.id)?;
