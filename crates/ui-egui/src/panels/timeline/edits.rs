@@ -230,9 +230,8 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
                 // Dragging a clip that is part of the selection carries the selection with it, captions
                 // included: the bars move as one block, as they appear selected. Dragging an unselected clip
                 // still moves only that clip (#srt-follow).
-                let dragging_selected = ids.iter().any(|c| {
-                    app.session.state.selection.iter().any(|s| s.0 == *c) || app.session.state.caption_selection.iter().any(|s| s.0 == *c)
-                });
+                let dragging_selected =
+                    ids.iter().any(|c| app.session.state.selection.iter().any(|s| s.0 == *c) || app.session.state.caption_selection.iter().any(|s| s.0 == *c));
                 if dragging_selected && !copy && !insert {
                     for c in app.session.state.selection.iter().chain(app.session.state.caption_selection.iter()) {
                         if seen.insert(c.0) {
@@ -358,8 +357,11 @@ fn clip(app: &mut FilmcraftApp, event: &EditEvent<ClipEdit>) {
 fn set_selection(app: &mut FilmcraftApp, ids: Vec<u64>, unlinked: bool) {
     // A click on a clip that is already selected keeps the subtitles the selection holds: `timeline.select`
     // without them clears the caption side, which is how a clip+subtitle block lost its subtitles on a drag.
+    // Picking a clip that was not in the selection starts a new selection and drops the captions, or every
+    // later drag of that clip would carry whatever the last caption selection was (`Overwrite Move Captions`).
+    let keeping = !ids.is_empty() && ids.iter().all(|id| app.session.state.selection.iter().any(|c| c.0 == *id));
     let mut ids = ids;
-    if !ids.is_empty() {
+    if keeping {
         for c in app.session.state.caption_selection.iter() {
             if !ids.contains(&c.0) {
                 ids.push(c.0);
