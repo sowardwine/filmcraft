@@ -456,10 +456,10 @@
   {
    "id": "D25",
    "tier": "aesthetic",
-   "status": "todo",
+   "status": "covered",
    "title": "全局 UI 字体换成苹方（含菜单与面板标题）",
    "commit": null,
-   "note": "2026-12-09 18:40 用户要求：「全局 UI 字体都换成苹方，包括菜单和面板标题」。今天先记录，明天做。落点：`crates/ui-egui/src/theme/` 的字体族定义（`FontFamily::Proportional` 的族列表首位改成 PingFang SC），以及菜单/面板标题若单独指定字族的控件。注意 macOS 上 PingFang SC 的 family 名是 `PingFang SC`；`crates/text/build.rs` 的 CRAFT_FONTS_DIR 里没有它，属于系统字体，需确认在 Linux/Windows 上的回退（找不到时退回现有字体，不许 panic）。验收：9877 demo 里菜单、面板 tab、属性行标签全部呈苹方，截图对比。",
+   "note": "2026-12-09 18:40 用户要求：「全局 UI 字体都换成苹方，包括菜单和面板标题」。今天先记录，明天做。落点：`crates/ui-egui/src/theme/` 的字体族定义（`FontFamily::Proportional` 的族列表首位改成 PingFang SC），以及菜单/面板标题若单独指定字族的控件。注意 macOS 上 PingFang SC 的 family 名是 `PingFang SC`；`crates/text/build.rs` 的 CRAFT_FONTS_DIR 里没有它，属于系统字体，需确认在 Linux/Windows 上的回退（找不到时退回现有字体，不许 panic）。验收：9877 demo 里菜单、面板 tab、属性行标签全部呈苹方，截图对比。\n\n2026-12-15 核对：合并后的 /Volumes/T7/AITools/01-视频项目/filmcraft/crates/ui-egui/src/appearance.rs 已有 PingFang 字体栈——`PINGFANG_REGULAR`/`MEDIUM`/`SEMIBOLD` 经 `FontSource::default()`（`crates/ui-egui/src/app.rs:139`，system=None → use_system_ui=true）→ `fonts_with_system_ui` → `pingfang_sc_faces()`（macOS 读 /System/Library/AssetsV2/com_apple_MobileAsset_Font8/86ba2c91f017a3749571a82f2c6d890ac7ffb2fb.asset/AssetData/PingFang.ttc）→ proportional/medium/semibold 首位；测试 appearance.rs:710 断言 proportional 首位是 pingfang-sc。本机 PingFang.ttc 存在，9876 截图菜单「导入/编辑/导出」与面板 tab「项目/文本/效果/基本图形/效果控件」中文为苹方字形。上游已覆盖，无需改动。",
    "conflicts": null
   },
   {
