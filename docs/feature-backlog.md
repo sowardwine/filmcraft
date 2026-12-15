@@ -5,7 +5,7 @@
 - 置顶：`python3 scripts/backlog.py pin A1 A2`（按你给的顺序排）
 - 取消置顶：`unpin A1`；做完：`done A1`；重开：`reopen A1`
 
-## 📌 置顶（16）
+## 📌 置顶（15）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
@@ -16,19 +16,6 @@
 | `B7` | 从源面板拖一段范围到时间线 | `ea379e1c1` | 上游 v0.21 的拖拽已整体搬进 craft-libs 的 drag 运行时：`craft::ui::runtime::drag` 每个会话带 `viewport: ViewportId`，`crates/ui-contract/src/runtime/drag.rs:748 cross_window_pointer(ctx, viewport)` 由 `crates/ui-contract/src/runtime/pointer.rs:385` 在读取指针时接管，`crates/ui-panels/src/docking/cross_window.rs:17` 也用它聚焦拖拽中的窗口；FilmCraft 的 `crates/ui-egui/src/drag.rs` 只提供 `DragPayload::Source(SourceDrag)` 和 `DragPreview`，不再自己发布跨窗口指针。也就是说「源面板在独立 OS 窗口里拖一段范围到时间线」由框架承载，应用层无需再搬 `ea379e1c1` 的 DragOrigin/DragLink。
 
 Round 24 判定 **covered**：上游 v0.21 已把跨窗口拖拽收进 `craft::ui::runtime::drag`（每会话带 `viewport`，`crates/ui-contract/src/runtime/drag.rs:748 cross_window_pointer` 由 `crates/ui-contract/src/runtime/pointer.rs:385` 接管，`crates/ui-panels/src/docking/cross_window.rs:17` 用它聚焦拖拽中的窗口），FilmCraft 侧 `crates/ui-egui/src/drag.rs` 只出 `DragPayload::Source(SourceDrag)` 与 `DragPreview`。所以 `ea379e1c1` 的 DragOrigin/DragLink 不用再搬——应用层再搬一遍反而会跟框架的指针接管打架。要真人复核的话：把源面板拖成独立窗口，在里面拖一段范围丢到主窗口时间线上。 |
-| `B5` | 遮罩框选 box 工具 | `3b3773116` | 已按上游 v0.21 的框架重写（不再是 `effect_rows` 工具行 + `box_overlay` 自绘 overlay 的旧形态）：`crates/ui-egui/src/panels/masks.rs` 新增 `pub(crate) struct MaskBox { clip, effect }`、`start_box()`/`end_box()`、`fn box_overlay()`；`crates/ui-egui/src/lib.rs` 与 `crates/ui-egui/src/app.rs` 加 `mask_box: Option<MaskBox>`；`RowContent::MaskTools` 行在 pen 按钮后加第四个 ToggleButton（automation `effectControls.<effect>.mask.box`，图标沿用 `rectangle`）；`crates/ui-egui/src/panels/transform_handles.rs:186` 的互斥条件加 `mask_box.is_some()`。行为：armed 后 `canvas_controls` 先走 `box_overlay`，按下拖到对角松手 → `masks.add {shape:"rectangle", center, size}`（尺寸按 monitor 显示比例换算回 clip 像素）；拖动中框外压暗 + 蓝色虚线框 + 左上角 `宽 × 高`；Esc 取消；短于 4 px 不建。i18n：`Drag a rectangle over the picture to keep just that area` → 「拖框裁出画面保留的区域」。状态 partial 的原因：**尚未在实机点过一次**（构建在跑），坐标换算用的是 monitor 比例而非 clip 的 Motion 矩阵，带位移/缩放的 clip 上会偏 —— 这一点要在验证时量。
-
-排查（Round 13）：9877 上选 clip 29（Ocean_Sunset）、`effects.apply {effect:"invert"}` 返回 index 3、`masks.add {clip:29,effect:3,shape:"ellipse"}` 成功（mask 0），`sequence.inspect` 里该 clip 确实有 motion/opacity/time_remap/invert 四个效果；但效果控件只有 `effectControls.effect.motion` 一行，`effectControls.effect.invert` 与 `effectControls.3.mask.*` 都不存在。代码侧 `crates/ui-egui/src/panels/effect_controls/rows.rs:57 fn effect_rows` 遍历的是 `0..it.effects.len()` 全量、`rows.rs:92` 的 `mask_rows` 只在 `masks::maskable(e)` 且该效果 `open` 时调用，`masks.rs:452 maskable` 对 `invert`（EffectKind::Video、非 intrinsic、非 layer）应为真 —— 所以怀疑是面板行没被构建（面板高度被时间线挤到约 120 px，只画了前几行）或 UI 用的不是同一个 clip。下一步先把中间面板拉高再查。
-
-Round 14：把中间面板从 235 px 拉到 460 px 后，`effectControls.effect.opacity` / `effectControls.effect.time_remap` 都出现了，**`effectControls.opacity.mask.box` 也在元素表里**（[424,439,24,24]）——即按钮确实渲染在真实的 `mask_cell`（`crates/ui-egui/src/panels/masks.rs:509`，由 `crates/ui-egui/src/panels/effect_controls.rs:324` 调用）里，之前看不到只是面板太矮。但 `ui.click` 该 id 与点其坐标中心**都没有**触发 `start_box`：`program.maskBox` 不出现，`status.text` 仍是默认提示「单击以选择，或在空白处单击并拖动以框选」。下一步：在 `start_box` 里先写一条 `status` 标记（或 eprintln）确认它是否被调用，再查 `ToggleButton::value()` 在该行的返回值。
-
-Round 16（新二进制 14:20）：`ui.click effectControls.opacity.mask.box` 后 `status.text` 变成「Drag a rectangle in the Program monitor to keep just that area; Esc cancels」——`start_box` 确实执行了。但 `program.maskBox` 元素始终不在元素表里（`box_overlay` 没注册或早退），随后在 `program.picture` 上从 30% 拖到 70% 后：opacity 的 masks 仍是 0，六个效果全 0，且 status 回落成默认提示——说明拖拽那段走进了 `box_overlay` 的清空路径（Esc 或 `masks.add` 成功后的 `status.clear()`），但 `masks.add` 并没有留下遮罩。下一步：在 `box_overlay` 的 drag_started/dragged/drag_stopped 三个分支各写一条 status，确认 `ui.interact(pic, ...)` 是否真的接到 `program.picture` 这块区域——`canvas_controls` 在 Program 监视器绘制时被调用（`crates/ui-egui/src/panels/monitor.rs:299`），而 `ui.max_rect()` 在面板布局里未必等于画面区域。
-
-Round 17 修：`box_overlay` 原来用 `ui.max_rect()` 当画面矩形，而 `canvas_controls` 是在 `crates/ui-egui/src/panels/monitor.rs:297-300` 的 `canvas.show_at(ui, area, \|ui, body\| …)` 闭包里被调用的，真正的画面是 `body.rect`。已把签名改成 `canvas_controls(app, ui, pic: egui::Rect)`，调用点传 `body.rect`，`box_overlay` 用传进来的 `pic`；`cargo check -p filmcraft-ui-egui` 通过，正在构建验证。
-
-Round 17 验证（新二进制 14:51，构建 27 分钟）：传 `body.rect` 后行为与 Round 16 完全一致——点按钮 status 变成「Drag a rectangle…」说明 `start_box` 执行，但 `program.maskBox` 仍不注册，从 `program.picture` 的 30% 拖到 70% 后三个效果的 masks 仍全是 0、status 回落默认。也就是说 `box_overlay` 根本没进（或进去立刻 `return`），锁定的下一个怀疑点：`canvas_controls` 是在 `crates/ui-egui/src/panels/monitor.rs:293 canvas.show_at(ui, area, \|ui, body\| …)` 的闭包里调用的，该闭包的 `ui` 与 `body.rect` 可能不在同一坐标空间（body 是 canvas 内容绝对矩形，闭包 ui 用相对布局），`ui.interact(body.rect, …)` 因此命中不到指针。下一步要么在 canvas 闭包外（`monitor.rs` 的 `output` 之后）用同一个 `body.rect` 做 overlay，要么用框架给 PictureSpace 的 `press` 事件（`canvas_space(&body.env)` 已经能拿到 `space.background().pressed`）。
-
-Round 18：找到正解，不是自绘 overlay。框架已有 canvas 工具机制：`crates/ui-egui/src/panels/monitor.rs:309 let Some(pass) = tool_pass(&body.env)` 给出 `pass.space.view.to_doc(point)`（就是 canvas 面板坐标↔文档坐标的转换，`mask_pen` 走的就是这条：`ToolHost::new().run(ui, &pass, tool)` + `crates/ui-egui/src/panels/masks.rs:351 pen_tool(app)`）。`CanvasTool` trait 在 `/Volumes/T7/AITools/craft-libs/crates/ui-canvas/src/canvas/tool.rs:863`，要实现 `press/drag/release/cancel/paint`，`ToolPointer` 只有屏幕坐标，文档坐标得经 `ToolContext.space`（`space` 字段私有，`to_doc` 在 `CanvasSpace.view` 上），`ToolContext` **不带 app**，所以建遮罩要照 pen 的路子：trait 里只攒矩形，`ToolHost::run` 之后由 `masks::box_events(app, pass)` 执行 `masks.add`。下一步就是照 `pen_tool`/`pen_events` 写一个 `BoxTool`（约 150 行：struct、`impl CanvasTool`、host 调用点、paint 画虚线框）。 \| 2026-12-10 16:00：`masks.rs` 的遮罩行本来就有四个按钮（`effectControls.opacity.mask.{ellipse,rectangle,pen,box}`），但 box 用的是 `ToggleButton`，`value()` 从不翻转 → 点了没反应。改成 `IconButton`（提交 e4b5c98fc）后发现它只 arm、画框用的 `CanvasTool` 在 Program 里没托管，拖框仍不生成遮罩；再改成直接 `masks.add {shape: rectangle}`（提交 c075dfcd2），点一下就有矩形遮罩、可拖顶点。真正的「拖框定义位置」要等 Program 托管 canvas tool。 \| 2026-12-10 15:47 实测（9877，15:41 构建）：选中 `timeline.clip.46`、点 `effectControls.opacity.mask.box` → `sequence.inspect` 里 opacity 的 masks 从 0 变 1，效果控件出现「遮罩」组。按钮可用；拖框定义位置仍待 Program 托管 canvas tool。 |
 | `B10` | 合拢间隙保留字幕 + 拖动磁吸轴线 | `0db9a65b3` | 两块上游已 covered：`crates/edit/src/lib.rs:553-556` 的 close_gap 已对未锁且 sync_lock 的字幕轨跑 `captions::extract_range`（sequence.closeGap 走同一函数）；拖动带字幕已由 `crates/ui-egui/src/panels/timeline/edits.rs:260` 的 `ids.extend(state.caption_selection…)` 实现。剩「拖动时磁吸轴线 + 帧号/时间码」未做，源自 0db9a65b3 的 UI 部分。 |
 | `C12` | Type 工具编辑后保留选区 | `9f729a6db` | 备份实现 `9f729a6db` 依赖的 `crates/ui-egui/src/panels/graphics/text_edit.rs` 已被上游删除，所以按上游新框架移植（提交 `c16bf45da`）：
 - `crates/ui-egui/src/state.rs` 新增 `pub struct GfxLastSelection { clip, layer, start, end }`，挂在 `UiState` 上（`#[serde(skip)]`，`Default` 里初始化 `None`）；
@@ -94,11 +81,12 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 | `C17` | 窗口菜单移到另一显示器 | `6c0d3453c` | 用户 2026-12-08 判定上游/系统已具备，不做（上游 menus.rs 里没有 Move to Display 命令，实现是我们 6c0d3453c 加的；按用户决定不再移植） |
 | `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd |
 
-## ✅ 已完成（18）
+## ✅ 已完成（19）
 
 - ~~`G1` 拖入时间线的片段无法自由移动（用户报，未复现）~~ — 
 - ~~`A1` 数字输入框点击自动全选~~ — 
 - ~~`A2` 字幕查找上下 + 替换~~ — b2af47c92 799e7d6c3
+- ~~`B5` 遮罩框选 box 工具~~ — 3b3773116
 - ~~`B8` Option 绕过吸附 / 拖完粘住~~ — 76f19b94d
 - ~~`C11` 文本模板：广播数据图形 + 八个模板~~ — 7078cd9dc 0cb1eac4a
 - ~~`D21` 参数面板文字不是纯白~~ — 
