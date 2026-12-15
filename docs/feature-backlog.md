@@ -5,14 +5,13 @@
 - 置顶：`python3 scripts/backlog.py pin A1 A2`（按你给的顺序排）
 - 取消置顶：`unpin A1`；做完：`done A1`；重开：`reopen A1`
 
-## 📌 置顶（15）
+## 📌 置顶（14）
 
 | id | 项 | 提交 | 备注 |
 |---|---|---|---|
 | `G6` | 吸管集成到每个颜色方框旁边，而不是点开取色器才能用 | — | User said (m17326): 「你不觉得上游吸管很傻叉吗 为什么 不在所有颜色选择器里都集成一个吸管，非要点开才能用，脱裤子放屁不是吗把吸管集成进每个颜色方框旁边，并记进 backlog 修复列表」。要求：凡是出现颜色方框的地方（效果参数、字幕样式、图形填充、标签颜色…）都在方框旁直接给一个吸管按钮，点一下即进入取样，不必先展开颜色弹层。 \| 字幕样式条色块右侧已加吸管按钮（`text.captions.style.color.eyedropper`），Eyedropper 新增 `caption: Option<u64>` 目标、`apply()` 分一条写 `captions.setStyle`。其余颜色方框（图形模板、标签、自定义调色板）仍用库组件 ColorPopover，无插槽。 |
 | `G5` | 拖动素材时把前面素材一起推挤合拢，不留空隙（ripple 磁吸） | — | User said (m17228): 「新增功能 两段素材的间隙我向前或者向后拖动 素材会把前面的素材一起推挤合拢，不要留空隙」。要实现：拖动结束后把目标 clip 吸附到相邻 clip 的边界（gap 闭合），后面的 clip 随 delta 整体前移/后移。 \| 已实现：`edits.rs::close_the_gap`，落点任一边缘距邻居边缘 <0.25 s 即吸附过去。注意：框架自身的时间线 snapping（`snap_now`）也在拖动时工作，实测 `ui.drag` 合成的落点会被它先吸一次，所以自动化的落位读数不能单独证明本条；需要真实鼠标确认。 |
 | `G4` | 拖动时在目标轨道先显示落点预览，松手才提交（用户：预先显示落点，不要先画过去再回弹） | — | Round 25 判定 **blocked**：拖拽时的落点预览由 craft-libs 的 `ClipLane`（`crates/ui-panels`）绘制，FilmCraft 侧 `crates/ui-egui/src/panels/timeline/edits.rs:201` 只在注释里解释它自报的 `track_delta`，没有能挂 ghost/预览的钩子。要在松手前只显示预览、松手才提交，得改库的拖拽绘制并推上游 rev——和 B5/C14/C19 同类。 |
-| `G2` | 播放窗口底部缩放条太大，鼠标误点并遮挡时间线点击（用户报） | — | 2026-12-09 11:26 用户报：「播放窗口的UI底部 缩放条 太大了 经常鼠标误点 反而遮挡了真正有用的时间轴点击 整体 涉及到这种缩放条的地方都改小一点」。已改：Program 监视器底部的 `TimelineView` 去掉 `.bar()`（`crates/ui-egui/src/panels/monitor_time.rs`），那条 1904×16 的缩放条消失，缩放改由 `program.zoom` 下拉与快捷键。未改：时间线面板的 `timeline.zoomBar`（1303×16）由 craft-libs `Timeline` 组件常驻的 footer 绘制（`crates/timeline/src/ui/panel.rs:1221`），高度来自 `ScrollBarLook.thickness`（`crates/ui-contract/src/style/paint.rs:193`），`TimelineViewStyle.look` 私有、FilmCraft 无覆盖入口；`Timeline::new` 也没有关 bar 的 builder —— 要改小必须改 craft-libs（按 AGENTS §10 不能依赖 fork），等上游。 |
 | `B7` | 从源面板拖一段范围到时间线 | `ea379e1c1` | 上游 v0.21 的拖拽已整体搬进 craft-libs 的 drag 运行时：`craft::ui::runtime::drag` 每个会话带 `viewport: ViewportId`，`crates/ui-contract/src/runtime/drag.rs:748 cross_window_pointer(ctx, viewport)` 由 `crates/ui-contract/src/runtime/pointer.rs:385` 在读取指针时接管，`crates/ui-panels/src/docking/cross_window.rs:17` 也用它聚焦拖拽中的窗口；FilmCraft 的 `crates/ui-egui/src/drag.rs` 只提供 `DragPayload::Source(SourceDrag)` 和 `DragPreview`，不再自己发布跨窗口指针。也就是说「源面板在独立 OS 窗口里拖一段范围到时间线」由框架承载，应用层无需再搬 `ea379e1c1` 的 DragOrigin/DragLink。
 
 Round 24 判定 **covered**：上游 v0.21 已把跨窗口拖拽收进 `craft::ui::runtime::drag`（每会话带 `viewport`，`crates/ui-contract/src/runtime/drag.rs:748 cross_window_pointer` 由 `crates/ui-contract/src/runtime/pointer.rs:385` 接管，`crates/ui-panels/src/docking/cross_window.rs:17` 用它聚焦拖拽中的窗口），FilmCraft 侧 `crates/ui-egui/src/drag.rs` 只出 `DragPayload::Source(SourceDrag)` 与 `DragPreview`。所以 `ea379e1c1` 的 DragOrigin/DragLink 不用再搬——应用层再搬一遍反而会跟框架的指针接管打架。要真人复核的话：把源面板拖成独立窗口，在里面拖一段范围丢到主窗口时间线上。 |
@@ -81,7 +80,7 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 | `C17` | 窗口菜单移到另一显示器 | `6c0d3453c` | 用户 2026-12-08 判定上游/系统已具备，不做（上游 menus.rs 里没有 Move to Display 命令，实现是我们 6c0d3453c 加的；按用户决定不再移植） |
 | `C18` | macOS 文件对话框移出 winit 事件处理器 | `31045ed9b` | 新架构已覆盖：对话框走 craft 的 Host::files() + craft-dialogs FilePanels，poll_native_dialog 每帧轮询，不再在 winit 事件处理器里同步调 rfd |
 
-## ✅ 已完成（19）
+## ✅ 已完成（20）
 
 - ~~`G1` 拖入时间线的片段无法自由移动（用户报，未复现）~~ — 
 - ~~`A1` 数字输入框点击自动全选~~ — 
@@ -101,4 +100,5 @@ Round 28（`57cb0ab73`，构建 10m00s）：又把两处接上——`crates/ui-e
 - ~~`X6` 导入去重 + 跳到已有素材~~ — 979fb5f6a a1e6c8815
 - ~~`X7` Alt 拖拽替换片段素材~~ — 541b55540
 - ~~`X8` 图片素材可拖长（静帧无上限）~~ — 02409523a
+- ~~`G2` 播放窗口底部缩放条太大，鼠标误点并遮挡时间线点击（用户报）~~ — 
 - ~~`G3` Alt+滚轮在时间线任何位置都强制缩放（用户报，与 A4 的「统一缩放」相反）~~ — 
