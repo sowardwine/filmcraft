@@ -159,12 +159,10 @@ fn split_captions(seq: Option<&Sequence>, ids: impl IntoIterator<Item = u64>) ->
     ids.into_iter().partition(|id| !seq.is_some_and(|s| is_caption(s, *id)))
 }
 
-/// G5: the nearest neighbour edge within a quarter second, so a dragged clip closes the gap it is dropped beside
-/// instead of leaving a sliver. The clips of the move itself are skipped by id.
-fn close_the_gap(seq: &Sequence, tid: TrackId, moving: &[u64], at: Tick, duration: Tick, snap: bool) -> Tick {
-    const NEAR: f64 = 0.25;
-    // Only while snapping is on: a drag that lands a hair away from a neighbour keeps its own place otherwise,
-    // instead of springing onto the neighbour's edge after the drop.
+/// G5: close a tiny sliver gap (<= 50 ms) next to a neighbour edge when snapping is on,
+/// without ever pulling a clip back onto its own original start or overlapping another clip.
+fn close_the_gap(seq: &Sequence, tid: TrackId, moving: &[u64], orig_start: Tick, at: Tick, duration: Tick, snap: bool) -> Tick {
+    const NEAR: f64 = 0.05;
     if !snap {
         return at;
     }
@@ -172,12 +170,15 @@ fn close_the_gap(seq: &Sequence, tid: TrackId, moving: &[u64], at: Tick, duratio
     let mut best = at;
     let mut best_d = Tick::from_seconds_f64(NEAR);
     let at_end = at + duration;
+    let overlaps_other = |start: Tick| {
+        let end = start + duration;
+        track.items.iter().filter(|o| !moving.contains(&o.id.0)).any(|o| start < o.start + o.duration && end > o.start)
+    };
     for other in track.items.iter().filter(|o| !moving.contains(&o.id.0)) {
         for edge in [other.start, other.start + other.duration] {
-            // The leading edge of this clip, or its trailing edge: whichever lands nearer a neighbour's edge wins.
             for (here, landed) in [(at, edge), (at_end, edge - duration)] {
                 let d = if here > edge { here - edge } else { edge - here };
-                if d < best_d && landed >= Tick::ZERO {
+                if d < best_d && landed >= Tick::ZERO && landed != orig_start && !overlaps_other(landed) {
                     best_d = d;
                     best = landed;
                 }
@@ -249,18 +250,19 @@ fn clip(app: &mut FilmcraftApp, ctx: &egui::Context, event: &EditEvent<ClipEdit>
                 }
                 // A drop that ends where the clip already sat must not reach the engine: `timeline.move` to the same
                 // start still pushes an undo entry, which is why a bounced drag filled the History with empty moves.
-                let snap_now = app.session.state.snapping && !ctx.input(|i| i.modifiers.alt);
+                let snap_now = app.session.state.snapping;
                 let moves: Vec<Value> = clip_ids
                     .iter()
                     .filter_map(|c| {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
                         let dest_tid = shift_track(seq, tid, *track_delta).unwrap_or(tid);
                         let to = if *new_track { json!("new") } else { json!(dest_tid.0) };
-                        // G5: a drop that lands close to a neighbour's edge closes the gap instead of leaving one.
+                        // G5: a drop that lands a sliver away from a neighbour's edge closes the gap without
+                        // overlapping neighbours or snapping back to its own start.
                         let at = if *new_track {
                             (it.start + *delta).max(Tick::ZERO)
                         } else {
-                            close_the_gap(seq, dest_tid, &clip_ids, (it.start + *delta).max(Tick::ZERO), it.duration, snap_now)
+                            close_the_gap(seq, dest_tid, &clip_ids, it.start, (it.start + *delta).max(Tick::ZERO), it.duration, snap_now)
                         };
                         if at == it.start && dest_tid == tid && !*new_track {
                             return None;
@@ -706,18 +708,21 @@ mod tests {
         session.execute("file.openDemoProject", serde_json::json!({})).expect("demo project");
         let seq = session.active_sequence().expect("demo sequence");
         let track = seq.video_tracks.first().expect("V1");
-        let first = track.items.first().expect("first clip");
-        let second = track.items.get(1).expect("second clip");
-        let first_end = first.start + first.duration;
-        let near = first_end + Tick::from_seconds_f64(0.1);
+        let last = track.items.last().expect("last clip");
+        let last_end = last.start + last.duration;
+        let sliver = last_end + Tick::from_seconds_f64(0.03);
+        let dur = Tick::from_seconds_f64(2.0);
+        let synthetic_id = 999_999;
 
-        // Landing 0.1s after first clip's end snaps flush to first_end when snapping is on.
-        assert_eq!(close_the_gap(seq, track.id, &[second.id.0], near, second.duration, true), first_end);
+        // Landing 0.03s after last clip's end snaps flush to last_end without overlapping.
+        assert_eq!(close_the_gap(seq, track.id, &[synthetic_id], Tick::ZERO, sliver, dur, true), last_end);
         // When snapping is off, the drop stays where placed.
-        assert_eq!(close_the_gap(seq, track.id, &[second.id.0], near, second.duration, false), near);
-        // When all clips on the track move together, second does not snap to any of them.
-        let all_ids: Vec<u64> = track.items.iter().map(|i| i.id.0).collect();
-        assert_eq!(close_the_gap(seq, track.id, &all_ids, near, second.duration, true), near);
+        assert_eq!(close_the_gap(seq, track.id, &[synthetic_id], Tick::ZERO, sliver, dur, false), sliver);
+        // Deliberate 0.15s nudge away from a neighbour is not pulled back.
+        let intentional = last_end + Tick::from_seconds_f64(0.15);
+        assert_eq!(close_the_gap(seq, track.id, &[synthetic_id], Tick::ZERO, intentional, dur, true), intentional);
+        // Never snaps back onto the clip's own original start (prevents bounce-back).
+        assert_eq!(close_the_gap(seq, track.id, &[synthetic_id], last_end, sliver, dur, true), sliver);
     }
 
     #[test]

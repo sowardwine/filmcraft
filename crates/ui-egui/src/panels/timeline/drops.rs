@@ -76,11 +76,10 @@ fn destination(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, so
         if !carries(track.kind) {
             return None;
         }
-        // A drop onto a row that already holds a clip at that time lands on a new track of its kind instead of
-        // silently replacing the picture that was there — the same for a file from the Project or the Finder as
-        // for a range dragged out of a Source monitor. Hold nothing to insert; the row itself is only used when
-        // it is empty at the drop time.
-        if held_by_another(app, seq, track.id, spot.at, item) {
+        // A plain drop onto a row that already holds a clip at that time lands on a new track of its kind
+        // instead of silently overwriting the picture that was there (P0-A). Holding Cmd/Ctrl (`spot.cmd`)
+        // keeps the hovered row so an explicit Insert drop can insert into that track.
+        if !spot.cmd && held_by_another(app, seq, track.id, spot.at, item) {
             return Some(Dest::New(track.kind));
         }
         let index = seq.tracks(track.kind).iter().position(|t| t.id == track.id)?;
@@ -365,9 +364,15 @@ fn place_items(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, items: 
             // track of the same number let a drop overwrite picture on a track the pointer never touched.
             Dest::New(TrackKind::Video) if source.is_some() => (json!("new"), json!("new")),
             Dest::New(TrackKind::Audio) if source.is_some() => (json!("new"), json!("new")),
-            // the other stream goes on the track of the same number, or on a new one as well
-            Dest::New(TrackKind::Video) => (json!("new"), seq.audio_tracks.get(seq.video_tracks.len()).map_or(json!("new"), |t| json!(t.id.0))),
-            Dest::New(TrackKind::Audio) => (seq.video_tracks.get(seq.audio_tracks.len()).map_or(json!("new"), |t| json!(t.id.0)), json!("new")),
+            // When landing on a new track, the companion stream also takes a new track if its paired row is occupied.
+            Dest::New(TrackKind::Video) => {
+                let paired = seq.audio_tracks.get(seq.video_tracks.len()).filter(|t| !held_by_another(app, seq, t.id, spot.at, *first));
+                (json!("new"), paired.map_or(json!("new"), |t| json!(t.id.0)))
+            }
+            Dest::New(TrackKind::Audio) => {
+                let paired = seq.video_tracks.get(seq.audio_tracks.len()).filter(|t| !held_by_another(app, seq, t.id, spot.at, *first));
+                (paired.map_or(json!("new"), |t| json!(t.id.0)), json!("new"))
+            }
         };
         let mut params = json!({"track": video, "audioTrack": audio, "time": spot.at.0, "insert": spot.cmd});
         match items {
@@ -517,19 +522,21 @@ pub(crate) fn pending_files_dialog(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Places `items` back to back from the drop, over the dropped-on row and its pair.
+/// Places `items` back to back from the drop, respecting P0-A (new track if the hovered row is occupied).
 fn place_imported(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, items: &[ItemId]) {
-    if items.is_empty() {
-        return;
-    }
+    let Some(first) = items.first() else { return };
     let params = {
         let Some(seq) = app.session.active_sequence() else { return };
         let track = spot.track.and_then(|id| seq.track(TrackId(id.0))).or_else(|| seq.video_tracks.first());
         let Some(track) = track else { return };
-        let Some(index) = seq.tracks(track.kind).iter().position(|t| t.id == track.id) else { return };
-        let (video, audio) = pair(seq, track.kind, index, track.id.0);
+        let (video, audio) = if !spot.cmd && held_by_another(app, seq, track.id, spot.at, *first) {
+            (json!("new"), json!("new"))
+        } else {
+            let Some(index) = seq.tracks(track.kind).iter().position(|t| t.id == track.id) else { return };
+            pair(seq, track.kind, index, track.id.0)
+        };
         let ids: Vec<u64> = items.iter().map(|i| i.0).collect();
-        json!({"items": ids, "track": video, "audioTrack": audio, "time": spot.at.0, "insert": false})
+        json!({"items": ids, "track": video, "audioTrack": audio, "time": spot.at.0, "insert": spot.cmd})
     };
     if let Err(e) = crate::panels::clip_mismatch::execute(app, ctx, "timeline.place", params) {
         fail(app, e);

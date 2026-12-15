@@ -189,7 +189,11 @@ impl FilmcraftApp {
         if rec_changed {
             values.insert("fonts.recent".into(), serde_json::json!(self.ui.font_picker.recent));
         }
-        let _ = self.session.execute("prefs.set", serde_json::json!({"values": values}));
+        if self.session.execute("prefs.set", serde_json::json!({"values": values})).is_err() {
+            // Avoid retrying a rejected write every frame: re-align with the persisted prefs.
+            self.ui.font_picker.favorites = self.session.prefs.fonts.favorites.clone();
+            self.ui.font_picker.recent = self.session.prefs.fonts.recent.clone();
+        }
     }
 
     /// The text of the status bar's message: the status the app set, which clears after eight
