@@ -966,7 +966,7 @@ pub fn commands() -> Vec<CommandSpec> {
                         .filter_map(|&id| q.find_caption(id).map(|(_, c)| (id, c.start)))
                         .collect();
                     ordered.sort_by_key(|&(_, start)| start);
-                    if (edge == Edge::Out && d > Tick::ZERO) || (edge == Edge::In && d > Tick::ZERO) {
+                    if d > Tick::ZERO && (edge == Edge::Out || edge == Edge::In) {
                         ordered.reverse();
                     }
                     let mut changed = 0usize;
