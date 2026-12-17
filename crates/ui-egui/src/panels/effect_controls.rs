@@ -159,6 +159,7 @@ fn drop_effect(app: &mut FilmcraftApp, effect: &str, clips: &[(ClipId, TrackItem
 pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let clips = selected_clips(app);
     let has_clip = !clips.is_empty();
+    let mut key_menu_opened = false;
     let shown = DropAction::<crate::drag::DragPayload>::new(move |payload| {
         let crate::drag::DragPayload::Effect(effect) = payload else { return false };
         has_clip
@@ -167,18 +168,22 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     })
     .sizing(Sizing::Fill)
     .automation_key("effectControls.dropTarget")
-    .show(ui, |ui, _| show_body(app, ui, rect, &clips));
+    .show(ui, |ui, _| {
+        key_menu_opened = show_body(app, ui, rect, &clips);
+    });
     if let Some(crate::drag::DragPayload::Effect(effect)) = shown.output.dropped {
         drop_effect(app, &effect, &clips);
     }
-    // Right-clicking bare panel space opens Copy Effects / Paste Effects without registering a
-    // full-panel Sense::click() overlay that would steal left-clicks and drags from the ruler,
-    // keyframe stopwatches, and parameter lanes inside `show_body`.
+    // Right-clicking the left parameter list opens Copy Effects / Paste Effects without interfering
+    // with the right-hand keyframe lane's own context menu (which carries Ease Curve…).
+    let list_w = list_width(if app.ui.effect_controls_split > 0.0 { app.ui.effect_controls_split } else { rect.width() * 0.58 }, rect.width());
+    let param_rect = Rect::from_min_max(rect.min, egui::pos2(rect.min.x + list_w, rect.max.y));
     let menu_id = ui.scope_id().with("effectControls.contextMenu");
     let pos_id = menu_id.with("pos");
     let secondary_click = ui.input(|i| i.pointer.secondary_clicked()).then(|| ui.input(|i| i.pointer.interact_pos())).flatten();
     if let Some(pos) = secondary_click
-        && rect.contains(pos)
+        && !key_menu_opened
+        && param_rect.contains(pos)
         && !egui::Popup::is_any_open(ui.ctx())
     {
         ui.data_mut(|d| d.insert_temp(pos_id, pos));
@@ -210,14 +215,14 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 }
 
-fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(ClipId, TrackItem, TrackKind)]) {
+fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(ClipId, TrackItem, TrackKind)]) -> bool {
     use craft::behavior::IconId;
     use craft::theme::ControlSize;
     use craft::timeline::ui::{
         Cell, ClipFill, ClipLane, Overlay, PropertyRowInfo, PropertyRows, RowKind, RulerLook, TimecodeField, TimelineRuler, TimelineView, TopStrip,
     };
     use craft::timeline::{FollowMode, TimeFormat, TimeRange, TimeView};
-    use craft::ui::buttons::IconButton;
+    use craft::ui::buttons::{Button, IconButton};
     use craft::ui::choice::Segmented;
     use craft::ui::contract::{Bind, Entry, Show as _};
     use craft::ui::layout_components::Stack;
@@ -232,11 +237,11 @@ fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(Cl
         } else {
             super::empty_state(tl!("(no clip selected)")).show(ui);
         }
-        return;
+        return false;
     };
     let Some(seq) = app.session.active_sequence() else {
         super::empty_state(tl!("(no sequences)")).show(ui);
-        return;
+        return false;
     };
     let format = TimeFormat::timecode(seq.settings.frame_rate.sane()).drop_frame(seq.settings.drop_frame);
     let track = seq.find_item(*clip).map(|(id, _)| id.0).unwrap_or_default();
@@ -285,12 +290,25 @@ fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(Cl
         .find(|(_, item, kind)| *kind == TrackKind::Video && item.graphic.as_deref().is_some_and(|graphic| graphic.has_responsive_time()))
         .map(|(clip, _, kind)| heading_key(*clip, *kind));
     let mut drag = app.ui.key_drag;
+    let mut key_menu_opened = false;
+    let mut open_curve = false;
+    let selected_key_target = app.ui.keyframe_selection.first().cloned();
     Panel::new(tl!("Effect Controls"))
         .collection_body()
         .footer(|ui, _| {
             // read-only: it reports no edit to apply; plain accent text at the start edge, as production's footer
             Stack::new().fill_width().show(ui, |ui, _| {
-                let _ = TimecodeField::new(tl!("Playhead"), Bind::given(playhead), format).look(FieldLook::Inline).large().read_only(true).show(ui);
+                ui.horizontal(|ui| {
+                    let _ = TimecodeField::new(tl!("Playhead"), Bind::given(playhead), format).look(FieldLook::Inline).large().read_only(true).show(ui);
+                    if Button::new(tl!("Ease Curve…"))
+                        .enabled(selected_key_target.is_some())
+                        .automation_key("effectControls.easeCurve")
+                        .show(ui)
+                        .clicked()
+                    {
+                        open_curve = true;
+                    }
+                });
             });
         })
         .show_at(ui, rect, |ui, _| {
@@ -406,11 +424,16 @@ fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(Cl
                     None => effect.params.get(&reference.param),
                 };
                 if let Some(key) = param.and_then(|p| p.keyframes.iter().find(|k| k.time == reference.time)) {
+                    key_menu_opened = true;
                     keys::key_menu(app, ui, opener, reference, key.interp);
                 }
             }
         });
     app.ui.key_drag = drag;
+    if open_curve && let Some(target) = selected_key_target.as_ref() {
+        crate::keyframe_curve::open_for_keyframe(app, target);
+    }
+    key_menu_opened
 }
 
 fn seq_name(app: &FilmcraftApp) -> String {

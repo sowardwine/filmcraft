@@ -91,6 +91,12 @@ impl Driver {
     fn undo_len(&mut self) -> usize {
         self.exec("history.list", json!({}))["undo"].as_array().unwrap().len()
     }
+    /// A double click at the middle of an element: two clicks 1/60 s apart.
+    fn double_click(&mut self, id: &str) {
+        let r = self.rect(id);
+        self.ok("ui.click", json!({"x": r[0] + r[2] / 2.0, "y": r[1] + r[3] / 2.0, "count": 2}));
+        self.frames(3);
+    }
     fn right_click(&mut self, id: &str) {
         self.rect(id);
         self.ok("ui.click", json!({"id": id, "button": "right"}));
@@ -392,4 +398,27 @@ fn keyframe_menu_clear_deletes_only_the_clicked_keyframe_of_a_selection() {
     let position = d.parameter(&clip, "motion", "position").keyframes.len();
     assert_eq!((scale.len(), position), (1, 1), "2 of 3 keyframes remain: {scale:?}");
     assert!(!scale.contains(&time), "the right-clicked Scale keyframe is the one deleted");
+}
+
+/// Double-clicking a keyframe's diamond opens the Ease Curve dialog for the segment it starts;
+/// picking a preset and applying writes both handles as a single undo step.
+#[test]
+fn double_clicking_a_keyframe_diamond_opens_the_ease_curve() {
+    let (mut d, clip) = Driver::demo();
+    let (diamond, time) = three_keyframes_first_easing_in(&mut d, &clip);
+    d.double_click(&diamond);
+    d.frames(5);
+    let all = d.ids("");
+    assert!(d.find("kfcurve").is_some(), "the double click on the diamond opened the Ease Curve dialog");
+    let undo = d.undo_len();
+    d.click("kfcurve.preset.backOut");
+    d.click("kfcurve.apply");
+    d.frames(2);
+    let scale = d.parameter(&clip, "motion", "scale");
+    let first = scale.keyframes.iter().find(|k| k.time.0 == time).expect("the first Scale keyframe");
+    let next = scale.keyframes.iter().find(|k| k.time.0 > time).expect("the second Scale keyframe");
+    assert!(first.out_curve.is_some(), "the Out handle is written on the segment's first key");
+    assert!(next.in_curve.is_some(), "the In handle is written on the segment's second key");
+    assert_eq!(d.undo_len(), undo + 1, "the whole curve is one undo step");
+    assert!(d.find("kfcurve").is_none(), "Apply closed the dialog");
 }

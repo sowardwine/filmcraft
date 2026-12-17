@@ -13,7 +13,7 @@ use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
 use craft::ui::dialog::{Dialog, DialogResult};
 use craft::ui::display::{Shade, Text};
 use craft::ui::sections::{DialogRole, FooterButton};
-use egui::{Pos2, Rect, Sense, Stroke, Vec2};
+use egui::{Pos2, Rect, Stroke, Vec2};
 use filmcraft_project::{EASE_PRESETS, EasePreset, Interpolation, Keyframe};
 use serde_json::json;
 
@@ -158,7 +158,10 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
         .show(ui, |ui, _| {
             Text::new(tl!("Drag the handles: a control point above the top line overshoots")).shade(Shade::Muted).show(ui);
             ui.add_space(4.0);
-            let (r, resp) = ui.allocate_exact_size(GRAPH, Sense::click_and_drag());
+            let r = ui.allocate_space(GRAPH).1;
+            // Raw pointer input: a craft container may run its body once more in a sizing pass, and
+            // an egui widget registered in both runs would clash on its id (debug builds warn).
+            let (pointer, pressed, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_pressed(), i.pointer.primary_down()));
             let p = ui.painter_at(r);
             p.rect_filled(r, 4.0, well_bg);
             p.rect_stroke(r, 4.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
@@ -193,31 +196,31 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
                 p.circle_filled(c, 6.0, col);
                 p.circle_stroke(c, 6.0, Stroke::new(1.5, well_bg));
             };
-            let hot_out = d.dragging == Some(0) || resp.hover_pos().is_some_and(|h| h.distance(out_at) < 12.0);
-            let hot_in = d.dragging == Some(1) || resp.hover_pos().is_some_and(|h| h.distance(in_at) < 12.0);
+            let near = |h: Pos2| pointer.is_some_and(|h: Pos2| h.distance(h) < 12.0);
+            let hot_out = d.dragging == Some(0) || near(out_at);
+            let hot_in = d.dragging == Some(1) || near(in_at);
             dot(&p, out_at, hot_out);
             dot(&p, in_at, hot_in);
             elems.push(("kfcurve.handle.out".into(), Rect::from_center_size(out_at, Vec2::splat(20.0)), "out".into()));
             elems.push(("kfcurve.handle.in".into(), Rect::from_center_size(in_at, Vec2::splat(20.0)), "in".into()));
-            if resp.drag_started()
-                && let Some(pos) = resp.interact_pointer_pos()
-            {
-                d.dragging = Some(if pos.distance(out_at) <= pos.distance(in_at) { 0 } else { 1 });
+            if pressed && r.contains(pointer.unwrap_or(Pos2::ZERO)) {
+                if let Some(pos) = pointer {
+                    d.dragging = Some(if pos.distance(out_at) <= pos.distance(in_at) { 0 } else { 1 });
+                }
             }
-            if let Some(which) = d.dragging {
-                if resp.dragged()
-                    && let Some(pos) = resp.interact_pointer_pos()
-                {
-                    let v = from_screen(r, pos);
-                    if which == 0 {
-                        d.out = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
-                    } else {
-                        d.into = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
+            match d.dragging {
+                Some(which) if down => {
+                    if let Some(pos) = pointer {
+                        let v = from_screen(r, pos);
+                        if which == 0 {
+                            d.out = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
+                        } else {
+                            d.into = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
+                        }
                     }
                 }
-                if resp.drag_stopped() || !resp.dragged() {
-                    d.dragging = None;
-                }
+                Some(_) => d.dragging = None,
+                None => {}
             }
             ui.add_space(4.0);
             let seg_note = if d.extra_segments.is_empty() {
@@ -237,8 +240,9 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
             Text::new(tl!("Presets")).show(ui);
             ui.add_space(2.0);
             let current = matching_preset(d.out, d.into);
-            egui::Grid::new("kfcurve-presets").num_columns(2).spacing([6.0, 4.0]).show(ui, |ui| {
-                for (i, preset) in EASE_PRESETS.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+                for preset in EASE_PRESETS.iter() {
                     let sel = current.is_some_and(|c| c.id == preset.id);
                     let out_btn = ToggleButton::new(crate::i18n::t(preset.label), Bind::given(sel))
                         .automation_key(format!("kfcurve.preset.{}", preset.id))
@@ -247,9 +251,6 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
                         let (o, i2) = preset.handles();
                         d.out = o;
                         d.into = i2;
-                    }
-                    if i % 2 == 1 {
-                        ui.end_row();
                     }
                 }
             });

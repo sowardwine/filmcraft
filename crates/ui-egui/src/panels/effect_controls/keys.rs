@@ -125,6 +125,12 @@ pub(crate) fn apply(app: &mut FilmcraftApp, keys: &KeyEvents, refs: &[KeyframeRe
             app.ui.status = e.to_string();
         }
     }
+    if let Some(r) = keys.double_clicked.and_then(find) {
+        // Double-clicking a key's diamond opens the Ease Curve dialog for the segment it starts
+        // (or ends, when it is the last key on the parameter): the same entry as the key's
+        // context menu's Ease Curve…, never inserting a key on the value graph.
+        crate::keyframe_curve::open_for_keyframe(app, &r);
+    }
     if keys.delete {
         let clips: Vec<_> = super::selected_clips(app).iter().map(|(clip, _, _)| *clip).collect();
         prune(app, &clips);
