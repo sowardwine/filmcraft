@@ -116,6 +116,27 @@ fn a_track_is_added_when_every_track_is_busy() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One paste of several files lands on one track: the first track with room for the whole batch,
+/// not the first track free for each file in turn (which scattered a paste over tracks as the
+/// targeted one filled up).
+#[test]
+fn a_batch_of_pasted_files_keeps_to_one_track() {
+    let dir = tmp_dir("paste-media-batch");
+    let mut s = demo();
+    s.set_playhead(Tick::ZERO);
+    let a = write_png(&dir.join("a.png"));
+    let b = write_png(&dir.join("b.png"));
+    let r = s.execute("edit.pasteMedia", json!({"paths": [a, b]})).unwrap();
+    let ids = pasted(&r);
+    assert_eq!(ids.len(), 2);
+    let after = clips(&s);
+    let first = after.iter().find(|c| c.2 == ids[0]).unwrap();
+    let second = after.iter().find(|c| c.2 == ids[1]).unwrap();
+    assert_eq!(first.1, second.1, "both on the same track");
+    assert_eq!(second.3, first.4, "end to end");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `insert` is Paste Insert: on the targeted video track, pushing later clips right.
 #[test]
 fn paste_insert_inserts_on_the_targeted_track() {

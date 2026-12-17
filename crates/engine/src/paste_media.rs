@@ -4,9 +4,10 @@
 //! to the project).
 //!
 //! `edit.pasteMedia` imports the files and puts them on the Timeline at the playhead, end to end,
-//! without overwriting anything: each clip goes on the first free track from the targeted one
-//! outward (up for video, down for audio), and a track is added when every track is busy there.
-//! With `insert` they are inserted on the targeted tracks instead, as Paste Insert does.
+//! without overwriting anything: the whole batch goes on one track per kind, the first track free
+//! for the batch from the targeted one outward (up for video, down for audio), and a track is
+//! added when every track is busy there. With `insert` they are inserted on the targeted tracks
+//! instead, as Paste Insert does.
 
 use filmcraft_project::{BinId, ClipId, ItemId, TrackId, TrackKind};
 use filmcraft_time::Tick;
@@ -78,18 +79,39 @@ fn import_and_place(s: &mut Session, paths: &[String], bin: Option<BinId>, place
         return Ok(json!({"items": items.iter().map(|i| i.0).collect::<Vec<_>>(), "clips": []}));
     }
     let mut at = s.playhead();
-    let mut clips: Vec<ClipId> = Vec::new();
+    // The batch is laid out end to end, so its whole span has to fit on the track it lands on:
+    // picking the track per file would scatter one paste over several tracks as soon as the
+    // targeted one fills up midway.
+    let mut batch: Vec<(ItemId, Tick, bool, bool)> = Vec::new();
+    let mut total = Tick::ZERO;
     for item in &items {
         let Some(pi) = s.project.item(*item) else { continue };
-        let (dur, video, audio) = (crate::commands::full_duration(s, pi), pi.has_video(), pi.has_audio());
+        let dur = crate::commands::full_duration(s, pi);
+        batch.push((*item, dur, pi.has_video(), pi.has_audio()));
+        total += dur;
+    }
+    let (video_track, audio_track) = if insert {
+        (None, None)
+    } else {
+        let video = batch.iter().any(|(_, _, video, _)| *video);
+        let audio = batch.iter().any(|(_, _, _, audio)| *audio);
+        (
+            if video { Some(free_track(s, TrackKind::Video, at, at + total)?) } else { None },
+            if audio { Some(free_track(s, TrackKind::Audio, at, at + total)?) } else { None },
+        )
+    };
+    let mut clips: Vec<ClipId> = Vec::new();
+    for (item, dur, video, audio) in batch {
         let mut params = json!({"item": item.0, "time": at.0, "insert": insert});
-        if !insert {
-            if video {
-                params["track"] = json!(free_track(s, TrackKind::Video, at, at + dur)?.0);
-            }
-            if audio {
-                params["audioTrack"] = json!(free_track(s, TrackKind::Audio, at, at + dur)?.0);
-            }
+        if let Some(track) = video_track
+            && video
+        {
+            params["track"] = json!(track.0);
+        }
+        if let Some(track) = audio_track
+            && audio
+        {
+            params["audioTrack"] = json!(track.0);
         }
         let placed = s.execute("timeline.place", params)?;
         let ids: Vec<ClipId> = placed["clips"].as_array().map(|a| a.iter().filter_map(Value::as_u64).map(ClipId).collect()).unwrap_or_default();
