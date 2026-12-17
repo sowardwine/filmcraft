@@ -454,6 +454,9 @@ pub struct UiState {
     /// The length a running trim would leave, shown while the edge is still moving (G5b).
     #[serde(skip)]
     pub trim_preview: Option<String>,
+    /// Effect Controls ▸ Keyframe Ease Curve dialog draft.
+    #[serde(skip)]
+    pub keyframe_curve: Option<crate::keyframe_curve::CurveDraft>,
     /// Add Tracks dialog draft.
     // Kept for readers not yet migrated: UiState::add_tracks; remove when they migrate
     #[serde(default)]
@@ -783,6 +786,7 @@ impl Default for UiState {
             language: "en".to_owned(),
             drag_track_delta: 0,
             trim_preview: None,
+            keyframe_curve: None,
             // Kept for the readers listed at these fields; remove when they migrate
             add_tracks: AddTracksDraft::default(),
             audio_gain: AudioGainDraft::default(),

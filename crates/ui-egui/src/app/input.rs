@@ -42,7 +42,8 @@ impl FilmcraftApp {
         // (Premiere's behaviour): `mediaBrowser.import` walks it with the Media Browser's depth and
         // folder budgets. Plain files import exactly as before: `imageSequence: false` keeps
         // `file.import`'s single-file behaviour.
-        let imported = self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": self.import_bin().0, "imageSequence": false}));
+        let imported =
+            self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": self.import_bin().0, "imageSequence": false, "dedupe": true}));
         // Say why a drop did not fully import (a folder without media, an unsupported file), as the
         // Import dialog does.
         match imported {
@@ -56,6 +57,7 @@ impl FilmcraftApp {
                     }
                     self.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
                 }
+                self.reveal_existing_imports(&v);
                 v["items"].as_array().map(|a| a.iter().filter_map(|i| i.as_u64()).map(ItemId).collect()).unwrap_or_default()
             }
             Err(e) => {

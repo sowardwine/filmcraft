@@ -295,19 +295,35 @@ fn clip(app: &mut FilmcraftApp, _ctx: &egui::Context, event: &EditEvent<ClipEdit
             if *delta == Tick::ZERO {
                 return;
             }
-            let caption = app.session.active_sequence().is_some_and(|seq| is_caption(seq, clip.0));
-            if caption {
+            let edge_str = edge_name(*edge);
+            let is_cap = app.session.active_sequence().is_some_and(|seq| is_caption(seq, clip.0));
+            let in_selection =
+                app.session.state.selection.iter().any(|c| c.0 == clip.0) || app.session.state.caption_selection.iter().any(|c| c.0 == clip.0);
+            let total_selected = app.session.state.selection.len() + app.session.state.caption_selection.len();
+            // Group trim: when multiple items (clips and/or SRT captions) are selected and the user
+            // drags the edge of any selected item in regular trim mode, lengthen/shorten all of them together.
+            if matches!(kind, TrimKind::Trim) && in_selection && total_selected > 1 {
+                let clip_ids: Vec<u64> = app.session.state.selection.iter().map(|c| c.0).collect();
+                let cap_ids: Vec<u64> = app.session.state.caption_selection.iter().map(|c| c.0).collect();
+                if !clip_ids.is_empty() {
+                    exec(app, "timeline.trim", json!({"clips": clip_ids, "edge": edge_str, "mode": "regular", "delta": delta.0, "linked": false}));
+                }
+                if !cap_ids.is_empty() {
+                    exec(app, "captions.trim", json!({"captions": cap_ids, "edge": edge_str, "mode": "regular", "delta": delta.0}));
+                }
+                return;
+            }
+            if is_cap {
                 // A caption trims over its neighbour, as a clip's regular trim does: without the mode the command keeps
                 // the edge inside its own gap, so a caption followed by another could not be lengthened at all.
                 let mode = if matches!(kind, TrimKind::Ripple) { "ripple" } else { "overwrite" };
-                exec(app, "captions.trim", json!({"caption": clip.0, "edge": edge_name(*edge), "mode": mode, "delta": delta.0}));
+                exec(app, "captions.trim", json!({"caption": clip.0, "edge": edge_str, "mode": mode, "delta": delta.0}));
                 return;
             }
-            let edge = edge_name(*edge);
             match kind {
-                TrimKind::Trim => exec(app, "timeline.trim", json!({"clip": clip.0, "edge": edge, "mode": "regular", "delta": delta.0, "linked": linked})),
-                TrimKind::Ripple => exec(app, "timeline.trim", json!({"clip": clip.0, "edge": edge, "mode": "ripple", "delta": delta.0, "linked": linked})),
-                TrimKind::Stretch => exec(app, "timeline.rateStretch", json!({"clip": clip.0, "edge": edge, "delta": delta.0, "linked": linked})),
+                TrimKind::Trim => exec(app, "timeline.trim", json!({"clip": clip.0, "edge": edge_str, "mode": "regular", "delta": delta.0, "linked": linked})),
+                TrimKind::Ripple => exec(app, "timeline.trim", json!({"clip": clip.0, "edge": edge_str, "mode": "ripple", "delta": delta.0, "linked": linked})),
+                TrimKind::Stretch => exec(app, "timeline.rateStretch", json!({"clip": clip.0, "edge": edge_str, "delta": delta.0, "linked": linked})),
                 TrimKind::Remix => {
                     let duration = app.session.active_sequence().and_then(|seq| seq.find_item(ClipId(clip.0))).map(|(_, it)| it.duration + *delta);
                     if let Some(duration) = duration {

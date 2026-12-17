@@ -775,6 +775,12 @@ fn route(
     {
         object.insert("bin".into(), json!(bin));
     }
+    if id == "mediaBrowser.import"
+        && params.get("dedupe").is_none()
+        && let Some(object) = params.as_object_mut()
+    {
+        object.insert("dedupe".into(), json!(true));
+    }
     if filmcraft_engine::source_monitor::source_command(id) && targets_source(app, &params) && params.get("target").is_none() {
         let object = params.as_object_mut().ok_or("command parameters must be an object")?;
         object.insert("target".into(), json!("source"));
@@ -1253,6 +1259,11 @@ fn route(
     let save_path = params.get("path").and_then(Value::as_str).map(str::to_string);
     let unlink_from = (menu && id == "clip.link" && params.get("clips").is_none() && params.get("clip").is_none()).then(|| selected_links(app));
     let r = app.session.execute(id, params).map_err(|e| e.to_string());
+    if matches!(id, "file.import" | "mediaBrowser.import")
+        && let Ok(v) = &r
+    {
+        app.reveal_existing_imports(v);
+    }
     if let (Some(before), Ok(v)) = (unlink_from, &r)
         && v["linked"] == json!(false)
     {

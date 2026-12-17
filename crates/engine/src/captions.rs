@@ -936,21 +936,54 @@ pub fn commands() -> Vec<CommandSpec> {
             "Trim Caption",
             &[],
             None,
-            r#"{"caption":id,"edge":"in|out","mode":"regular|overwrite","delta":ticks|"deltaFrames":i64}"#,
+            r#"{"caption":id?,"captions":[id]?,"edge":"in|out","mode":"regular|overwrite","delta":ticks|"deltaFrames":i64}"#,
             has_captions,
             |s, p| {
-                let id = one_caption(s, p, "captions.trim")?;
+                let ids = caption_ids(s, p);
+                if ids.is_empty() {
+                    return Err(bad("captions.trim", "no caption (pass `caption`, `captions`, or select one)"));
+                }
                 let edge = if str_p(p, "edge") == Some("in") { Edge::In } else { Edge::Out };
                 let overwrite = str_p(p, "mode") == Some("overwrite");
                 let d = delta_p(s, p).ok_or_else(|| bad("captions.trim", "need `delta` or `deltaFrames`"))?;
-                if overwrite {
-                    let (applied, overwritten) =
-                        s.edit_sequence("Overwrite Trim Caption", |q, ctx, _| Ok(edit::captions::trim_caption_overwrite(q, id, edge, d, ctx)?))?;
-                    Ok(json!({"applied": applied.0, "overwritten": overwritten.iter().map(|c| c.0).collect::<Vec<_>>()}))
-                } else {
+                if ids.len() == 1 {
+                    let id = ids[0];
+                    if overwrite {
+                        let (applied, overwritten) =
+                            s.edit_sequence("Overwrite Trim Caption", |q, ctx, _| Ok(edit::captions::trim_caption_overwrite(q, id, edge, d, ctx)?))?;
+                        return Ok(json!({"applied": applied.0, "overwritten": overwritten.iter().map(|c| c.0).collect::<Vec<_>>()}));
+                    }
                     let applied = s.edit_sequence("Trim Caption", |q, ctx, _| Ok(edit::captions::trim_caption(q, id, edge, d, ctx)?))?;
-                    Ok(json!({"applied": applied.0}))
+                    return Ok(json!({"applied": applied.0}));
                 }
+                // Group trim: apply the same delta to every selected caption in one undo step.
+                // Process in edge order (earliest-first on In when shortening, latest-first on Out
+                // when lengthening) so adjacent selected captions never block each other unnecessarily.
+                let label = if overwrite { "Overwrite Trim Captions" } else { "Trim Captions" };
+                let count = s.edit_sequence(label, |q, ctx, _| {
+                    let mut ordered: Vec<(ClipId, Tick)> = ids
+                        .iter()
+                        .filter_map(|&id| q.find_caption(id).map(|(_, c)| (id, c.start)))
+                        .collect();
+                    ordered.sort_by_key(|&(_, start)| start);
+                    if (edge == Edge::Out && d > Tick::ZERO) || (edge == Edge::In && d > Tick::ZERO) {
+                        ordered.reverse();
+                    }
+                    let mut changed = 0usize;
+                    for (id, _) in ordered {
+                        // In a group trim, keep regular clamping against other selected captions so
+                        // one selected caption never overwrites another selected caption.
+                        let res = edit::captions::trim_caption(q, id, edge, d, ctx);
+                        if matches!(res, Ok(applied) if applied != Tick::ZERO) {
+                            changed += 1;
+                        }
+                    }
+                    if changed == 0 {
+                        return Err(edit::EditError::Nothing.into());
+                    }
+                    Ok(changed)
+                })?;
+                Ok(json!({"applied": d.0, "trimmed": count}))
             },
         ),
         spec("captions.move", "Move Captions", &[], None, r#"{"captions":[id]?,"delta":ticks|"deltaFrames":i64,"overwrite":bool}"#, has_captions, |s, p| {

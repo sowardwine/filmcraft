@@ -167,7 +167,17 @@ impl FilmcraftApp {
     /// Reveal in Project: bring the Project panel forward, showing the bin that holds `item` with
     /// the search cleared, so the item is selected and on show.
     pub(crate) fn reveal_in_project(&mut self, item: filmcraft_project::ItemId) {
-        // the bins on the way down to the item (bounded: a project file can nest bins arbitrarily deep)
+        self.reveal_items_in_project(&[item]);
+    }
+
+    /// Selects and reveals one or more items in the Project panel.
+    /// - Single item: jumps into its holding bin (or expands parent bins in List view) and highlights it.
+    /// - Multiple items: keeps the full batch highlighted; if they span multiple bins, switches to List
+    ///   view at the project root and expands every ancestor bin so all matching items are highlighted at once.
+    pub(crate) fn reveal_items_in_project(&mut self, items: &[filmcraft_project::ItemId]) {
+        if items.is_empty() {
+            return;
+        }
         fn path(b: &filmcraft_project::Bin, item: filmcraft_project::ItemId, depth: usize, out: &mut Vec<u64>) -> bool {
             if depth > 256 {
                 return false;
@@ -187,29 +197,56 @@ impl FilmcraftApp {
             }
             false
         }
-        let mut bins = Vec::new();
-        let found = path(&self.session.project.root, item, 0, &mut bins);
-        self.session.state.project_selection = vec![item];
-        // the list opens the bins on the way down; the icon views go into the bin that holds the item
+        let mut all_bins: Vec<Vec<u64>> = Vec::with_capacity(items.len());
+        let mut first_found = false;
+        for (idx, &item) in items.iter().enumerate() {
+            let mut bins = Vec::new();
+            let found = path(&self.session.project.root, item, 0, &mut bins);
+            if idx == 0 {
+                first_found = found;
+            }
+            if found {
+                all_bins.push(bins);
+            }
+        }
+        self.session.state.project_selection = items.to_vec();
+        let same_parent = all_bins.first().is_some_and(|first| {
+            let parent = first.last().copied();
+            all_bins.iter().all(|b| b.last().copied() == parent)
+        });
+        // Multiple items spread across different bins cannot be shown together in Icon/Freeform view:
+        // switch to List view and expand every ancestor bin so all duplicates highlight together.
+        if items.len() > 1 && !same_parent && self.session.prefs.project_panel.view.mode != filmcraft_engine::project_panel::ViewMode::List {
+            self.session.prefs.project_panel.view.mode = filmcraft_engine::project_panel::ViewMode::List;
+        }
         let list = self.session.prefs.project_panel.view.mode == filmcraft_engine::project_panel::ViewMode::List;
         use crate::panels::project::ProjectKey;
-        // the project's own tab shows the item (an open bin tab would keep it out of view), and the
-        // item alone is selected: a bin selected before would come back beside it
         self.ui.project_panel.active_tab = None;
         self.ui.project_panel.selected_bin = None;
         let main = &mut self.ui.project_panel.main;
         if list {
-            // the list starts from the project's top, so the rows reach a bin beside the one shown
             main.shown = None;
-            for bin in bins {
-                main.expanded.set(&ProjectKey::Bin(bin), true);
+            for bins in &all_bins {
+                for &bin in bins {
+                    main.expanded.set(&ProjectKey::Bin(bin), true);
+                }
             }
         } else {
-            main.shown = if found { bins.last().copied().map(ProjectKey::Bin) } else { None };
+            main.shown = if first_found { all_bins.first().and_then(|b| b.last().copied()).map(ProjectKey::Bin) } else { None };
         }
         main.search.clear();
-        // the item's row may be below or above what the panel shows: it scrolls there (#4760)
-        self.ui.project_panel.reveal = found.then_some(item.0);
+        self.ui.project_panel.reveal = first_found.then_some(items[0].0);
         self.show_panel(PanelKind::Project);
+    }
+
+    /// When a deduplicated import skipped files already in the project, reveals and highlights all of them.
+    pub(crate) fn reveal_existing_imports(&mut self, value: &serde_json::Value) {
+        let Some(existing) = value.get("existing").and_then(serde_json::Value::as_array) else { return };
+        let items: Vec<filmcraft_project::ItemId> = existing.iter().filter_map(serde_json::Value::as_u64).map(filmcraft_project::ItemId).collect();
+        if items.is_empty() {
+            return;
+        }
+        self.reveal_items_in_project(&items);
+        self.ui.status = tlf!("Already in the project: {n}", n = items.len());
     }
 }

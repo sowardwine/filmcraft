@@ -190,6 +190,10 @@ pub(crate) fn key_menu(app: &mut FilmcraftApp, ui: &mut egui::Ui, opener: &egui:
                 }
             }
         }
+        Divider::horizontal().show(ui);
+        if MenuItem::new(tl!("Ease Curve…")).automation_key("effectControls.keyframeMenu.easeCurve").show(ui).ran {
+            crate::keyframe_curve::open_for_keyframe(app, target);
+        }
     });
 }
 

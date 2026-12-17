@@ -63,6 +63,7 @@ pub(crate) fn windows(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     }
     crate::links::show_failed(app, ui);
     crate::widgets::color_picker::poll_hosted(app, ui);
+    crate::keyframe_curve::show(app, ui);
 }
 
 struct AudioGain;

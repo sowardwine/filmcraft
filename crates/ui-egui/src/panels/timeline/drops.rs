@@ -417,18 +417,26 @@ fn apply_effect(app: &mut FilmcraftApp, spot: &Spot, effect: &str) {
         };
         (l.clip, transition)
     };
+    // When dropping an effect or preset onto a clip that is part of a multi-clip selection, apply
+    // it to every selected clip in one undo step instead of only the hovered clip.
+    let multi = app.session.state.selection.contains(&clip) && app.session.state.selection.len() > 1;
+    let targets: Vec<u64> = if multi {
+        app.session.state.selection.iter().map(|c| c.0).collect()
+    } else {
+        vec![clip.0]
+    };
     let result = if let Some(name) = effect.strip_prefix("preset:") {
-        app.session.execute("presets.apply", json!({"preset": name, "clips": [clip.0]}))
+        app.session.execute("presets.apply", json!({"preset": name, "clips": targets}))
     } else if let Some(name) = effect.strip_prefix(crate::drag::LUMETRI_PRESET_PREFIX) {
-        app.session.execute("lumetri.applyPreset", json!({"name": name, "clips": [clip.0]}))
+        app.session.execute("lumetri.applyPreset", json!({"name": name, "clips": targets}))
     } else if let Some(params) = transition {
         app.session.execute("effects.apply", params)
     } else {
-        app.session.execute("effects.apply", json!({"effect": effect, "clips": [clip.0]}))
+        app.session.execute("effects.apply", json!({"effect": effect, "clips": targets}))
     };
     match result {
         Ok(_) => {
-            if let Err(e) = app.session.execute("timeline.select", json!({"clips": [clip.0]})) {
+            if !multi && let Err(e) = app.session.execute("timeline.select", json!({"clips": [clip.0]})) {
                 fail(app, e);
             }
         }

@@ -3824,3 +3824,19 @@ Previous Caption Match	上一句
 Next Caption Match	下一句
 Replace in Selection	替换选中
 Replace All Captions	全部替换
+Ease Curve	缓动曲线
+Ease Curve…	缓动曲线…
+Drag the handles: a control point above the top line overshoots	拖动控制柄：控制点拉出顶线会产生过冲回弹
+Add at least two keyframes to edit an ease curve	需要至少两个关键帧才能编辑缓动曲线
+{n} segments	{n} 个段
+Ease	缓动
+Ease In-Out	缓入缓出
+Smooth	平滑
+Smooth In	平滑进入
+Long Tail	长尾衰减
+Cubic In-Out	三次缓入缓出
+Quint Out	五次强缓出
+Expo Out	指数急刹
+Anticipate	预备回拉
+Back Out	过冲回弹
+Snap	阶跃吸附

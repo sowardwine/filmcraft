@@ -635,8 +635,12 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
 /// paths (relative to it), so the comparison is between the files they resolve to.
 pub fn item_for_path(s: &Session, path: &str) -> Option<ItemId> {
     // A path that does not resolve on its own (on Windows, a rooted path without a drive) is
-    // compared as given, on both sides.
-    let file = |p: &str| crate::doc_path::resolve(p, None).unwrap_or_else(|_| p.to_string());
+    // compared as given, on both sides; canonicalize when possible so symlinks and alternate
+    // volume spellings match across bins.
+    let file = |p: &str| {
+        let resolved = crate::doc_path::resolve(p, None).unwrap_or_else(|_| p.to_string());
+        std::fs::canonicalize(&resolved).map(|c| c.to_string_lossy().into_owned()).unwrap_or(resolved)
+    };
     let path = file(path);
     s.project
         .items

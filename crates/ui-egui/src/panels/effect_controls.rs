@@ -159,10 +159,6 @@ fn drop_effect(app: &mut FilmcraftApp, effect: &str, clips: &[(ClipId, TrackItem
 pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let clips = selected_clips(app);
     let has_clip = !clips.is_empty();
-    // The panel's container response carries no click sense, so a context menu hung on it never opens. This area
-    // registers before the widgets inside, which therefore win the pointer; only a press on bare panel space (or the
-    // secondary button over a row) reaches it.
-    let menu_area = ui.interact(rect, ui.scope_id().with("effectControls.menu"), egui::Sense::click());
     let shown = DropAction::<crate::drag::DragPayload>::new(move |payload| {
         let crate::drag::DragPayload::Effect(effect) = payload else { return false };
         has_clip
@@ -175,25 +171,43 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if let Some(crate::drag::DragPayload::Effect(effect)) = shown.output.dropped {
         drop_effect(app, &effect, &clips);
     }
-    // Right-clicking the panel copies the selected clip's effects, or pastes the copied ones onto it
-    // (Edit ▸ Copy / Paste Effects), so a look can be carried across clips without the Timeline menu.
-    let target: Vec<u64> = clips.iter().map(|(c, _, _)| c.0).collect();
-    menu_area.context_menu(|ui| {
-        if ui.button(tl!("Copy Effects")).clicked() {
-            let clips: Vec<u64> = target.clone();
-            if let Err(e) = app.session.execute("edit.copy", json!({"clips": clips})) {
-                app.ui.status = e.to_string();
-            }
-            ui.close();
-        }
-        if ui.button(tl!("Paste Effects")).clicked() {
-            let clips: Vec<u64> = target.clone();
-            if let Err(e) = app.session.execute("edit.pasteEffects", json!({"clips": clips})) {
-                app.ui.status = e.to_string();
-            }
-            ui.close();
-        }
-    });
+    // Right-clicking bare panel space opens Copy Effects / Paste Effects without registering a
+    // full-panel Sense::click() overlay that would steal left-clicks and drags from the ruler,
+    // keyframe stopwatches, and parameter lanes inside `show_body`.
+    let menu_id = ui.scope_id().with("effectControls.contextMenu");
+    let pos_id = menu_id.with("pos");
+    let secondary_click = ui.input(|i| i.pointer.secondary_clicked()).then(|| ui.input(|i| i.pointer.interact_pos())).flatten();
+    if let Some(pos) = secondary_click
+        && rect.contains(pos)
+        && !egui::Popup::is_any_open(ui.ctx())
+    {
+        ui.data_mut(|d| d.insert_temp(pos_id, pos));
+        egui::Popup::open_id(ui.ctx(), menu_id);
+    }
+    if let Some(pos) = ui.data(|d| d.get_temp::<egui::Pos2>(pos_id)) {
+        let target: Vec<u64> = clips.iter().map(|(c, _, _)| c.0).collect();
+        let anchor = egui::PopupAnchor::Position(pos);
+        egui::Popup::new(menu_id, ui.ctx().clone(), anchor, ui.layer_id())
+            .open_memory(None)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                ui.set_min_width(140.0);
+                if ui.button(tl!("Copy Effects")).clicked() {
+                    let clips: Vec<u64> = target.clone();
+                    if let Err(e) = app.session.execute("edit.copy", json!({"clips": clips})) {
+                        app.ui.status = e.to_string();
+                    }
+                    ui.close();
+                }
+                if ui.button(tl!("Paste Effects")).clicked() {
+                    let clips: Vec<u64> = target.clone();
+                    if let Err(e) = app.session.execute("edit.pasteEffects", json!({"clips": clips})) {
+                        app.ui.status = e.to_string();
+                    }
+                    ui.close();
+                }
+            });
+    }
 }
 
 fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(ClipId, TrackItem, TrackKind)]) {

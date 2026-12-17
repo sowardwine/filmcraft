@@ -276,15 +276,33 @@ impl ClipGesture {
                 }
                 g.deltas.push((*clip, *delta));
             }
-            ClipEdit::Trim { clip, edge, delta, linked, .. } => {
+            ClipEdit::Trim { clip, edge, kind, delta, linked, .. } => {
                 let clip = &app_clip(*clip);
-                if let Some((_, cap)) = seq.find_caption(*clip) {
-                    // A caption's edge is its own command (`captions.trim`), so the preview gives it the
-                    // same edge move the commit will make: In moves the start (and shortens), Out extends.
-                    let (start, dur) = match edge {
-                        ClipEdge::In => ((cap.start + *delta).max(Tick::ZERO), (cap.duration - *delta).max(Tick::ZERO)),
-                        ClipEdge::Out => (cap.start, (cap.duration + *delta).max(Tick::ZERO)),
-                    };
+                let in_selection =
+                    app.session.state.selection.contains(clip) || app.session.state.caption_selection.contains(clip);
+                let total_selected = app.session.state.selection.len() + app.session.state.caption_selection.len();
+                let preview_cap = |cap: &filmcraft_project::Caption| match edge {
+                    ClipEdge::In => {
+                        let end = cap.end();
+                        let start = (cap.start + *delta).clamp(Tick::ZERO, end);
+                        (start, end - start)
+                    }
+                    ClipEdge::Out => (cap.start, (cap.duration + *delta).max(Tick::ZERO)),
+                };
+                if matches!(kind, TrimKind::Trim) && in_selection && total_selected > 1 {
+                    for &c in &app.session.state.selection {
+                        if let Some((_, it)) = seq.find_item(c) {
+                            g.edge_moved(it, engine_edge(*edge), *delta);
+                        }
+                    }
+                    for &c in &app.session.state.caption_selection {
+                        if let Some((_, cap)) = seq.find_caption(c) {
+                            let (start, dur) = preview_cap(cap);
+                            g.spans.insert(c, (start, dur, None));
+                        }
+                    }
+                } else if let Some((_, cap)) = seq.find_caption(*clip) {
+                    let (start, dur) = preview_cap(cap);
                     g.spans.insert(*clip, (start, dur, None));
                 } else {
                     for c in Self::partners(app, *clip, *linked) {

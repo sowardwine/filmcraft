@@ -64,6 +64,7 @@ pub mod graphics_notice;
 pub mod header;
 pub mod i18n;
 pub mod jobs;
+pub mod keyframe_curve;
 pub mod links;
 pub mod menu_model;
 pub mod menus;

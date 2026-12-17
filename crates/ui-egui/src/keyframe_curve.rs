@@ -1,30 +1,37 @@
-//! The keyframe ease curve editor: a window over one segment between two keyframes, with the two
-//! Bezier handles drawn on a time/value graph and the built-in ease library beside it.
+//! The keyframe ease curve editor: a craft Dialog over one or more segments between keyframes, with
+//! the two Bezier handles drawn on a time/value graph and the 14 built-in ease presets beside it.
 //!
-//! Opened by double-clicking a keyframe in Effect Controls (or its context menu's "Ease Curve…").
-//! It edits a [`CurveDraft`] and writes `effects.setKeyframeCurve` on Apply, so the whole curve is
-//! one undo step. The handles are the same four numbers CSS `cubic-bezier()` takes, which is what
-//! eases from Kease and Flow hand out: `y` may leave 0..1, and that is overshoot.
+//! Opened from Effect Controls' keyframe context menu ("Ease Curve…"). It edits a [`CurveDraft`]
+//! and writes `effects.setKeyframeCurve` on Apply so the edit is a single undo step. The handles
+//! are the same four numbers CSS `cubic-bezier()` takes: `y` may leave 0..1 (overshoot).
 //!
-//! Automation ids: `kfcurve.handle.out`, `kfcurve.handle.in`, `kfcurve.preset.<id>`,
+//! Automation ids: `kfcurve`, `kfcurve.handle.out`, `kfcurve.handle.in`, `kfcurve.preset.<id>`,
 //! `kfcurve.apply`, `kfcurve.cancel`.
 
-use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use craft::ui::buttons::ToggleButton;
+use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
+use craft::ui::dialog::{Dialog, DialogResult};
+use craft::ui::display::{Shade, Text};
+use craft::ui::sections::{DialogRole, FooterButton};
+use egui::{Pos2, Rect, Sense, Stroke, Vec2};
 use filmcraft_project::{EASE_PRESETS, EasePreset, Interpolation, Keyframe};
 use serde_json::json;
 
-use crate::FilmcraftApp;
+use crate::{FilmcraftApp, state::KeyframeRef};
 
-/// What the window is editing: one segment, and the two handles as they stand.
+/// What the dialog is editing: a primary segment, optional extra selected segments on the same
+/// parameter (applied together on Apply), and the two handles as they stand.
 #[derive(Clone, Debug)]
 pub struct CurveDraft {
     pub clip: u64,
     pub effect: usize,
     pub param: String,
     pub mask: Option<usize>,
-    /// Media time of the keyframe the segment starts at, and the one it ends at.
+    /// Media time of the keyframe the primary segment starts at, and the one it ends at.
     pub from: i64,
     pub to: i64,
+    /// Additional adjacent segments on the same parameter when multiple keyframes are selected.
+    pub extra_segments: Vec<(i64, i64)>,
     /// The segment's control points in normalized (time, value) space.
     pub out: [f64; 2],
     pub into: [f64; 2],
@@ -35,7 +42,7 @@ pub struct CurveDraft {
 impl CurveDraft {
     #[allow(clippy::too_many_arguments)]
     pub fn new(clip: u64, effect: usize, param: String, mask: Option<usize>, from: i64, to: i64, out: [f64; 2], into: [f64; 2]) -> Self {
-        Self { clip, effect, param, mask, from, to, out, into, dragging: None }
+        Self { clip, effect, param, mask, from, to, extra_segments: Vec::new(), out, into, dragging: None }
     }
 }
 
@@ -59,7 +66,57 @@ pub fn matching_preset(out: [f64; 2], into: [f64; 2]) -> Option<&'static EasePre
     })
 }
 
-const GRAPH: Vec2 = Vec2::new(268.0, 210.0);
+/// Opens the Ease Curve dialog for `target` (using `[target, next]`, or `[prev, target]` if
+/// `target` is the last keyframe on its parameter). When multiple keyframes on the same parameter
+/// are selected, all consecutive selected segments are carried in `extra_segments`.
+pub fn open_for_keyframe(app: &mut FilmcraftApp, target: &KeyframeRef) -> bool {
+    let Some(seq) = app.session.active_sequence() else { return false };
+    let Some((_, item)) = seq.find_item(filmcraft_project::ClipId(target.clip)) else { return false };
+    let Some(effect) = item.effects.get(target.effect) else { return false };
+    let param = match target.mask {
+        Some(mask_idx) => effect.masks.get(mask_idx).and_then(|m| match target.param.as_str() {
+            "feather" => Some(&m.feather),
+            "opacity" => Some(&m.opacity),
+            "expansion" => Some(&m.expansion),
+            "path" => Some(&m.path),
+            _ => None,
+        }),
+        None => effect.param(&target.param),
+    };
+    let Some(param) = param else { return false };
+    let kfs = &param.keyframes;
+    if kfs.len() < 2 {
+        app.ui.status = tl!("Add at least two keyframes to edit an ease curve").into();
+        return false;
+    }
+    let Some(pos) = kfs.iter().position(|k| k.time == target.time) else { return false };
+    let (start_idx, end_idx) = if pos + 1 < kfs.len() { (pos, pos + 1) } else { (pos - 1, pos) };
+    let (start, end) = (&kfs[start_idx], &kfs[end_idx]);
+    let (out, into) = defaults(start, end);
+    let mut draft = CurveDraft::new(target.clip, target.effect, target.param.clone(), target.mask, start.time.0, end.time.0, out, into);
+
+    // Collect any additional adjacent segments when the user selected multiple keyframes on this param.
+    let mut selected_times: Vec<i64> = app
+        .ui
+        .keyframe_selection
+        .iter()
+        .filter(|r| r.clip == target.clip && r.effect == target.effect && r.mask == target.mask && r.param == target.param)
+        .map(|r| r.time.0)
+        .collect();
+    selected_times.sort_unstable();
+    selected_times.dedup();
+    for pair in selected_times.windows(2) {
+        let seg = (pair[0], pair[1]);
+        if seg != (draft.from, draft.to) && kfs.iter().any(|k| k.time.0 == seg.0) && kfs.iter().any(|k| k.time.0 == seg.1) {
+            draft.extra_segments.push(seg);
+        }
+    }
+
+    app.ui.keyframe_curve = Some(draft);
+    true
+}
+
+const GRAPH: Vec2 = Vec2::new(280.0, 210.0);
 
 /// The graph's value range: enough headroom for the overshoot presets (−0.4 and 1.56 are the ends
 /// of the library) without flattening an ordinary ease into a straight line.
@@ -78,60 +135,63 @@ fn from_screen(r: Rect, p: Pos2) -> [f64; 2] {
     [x, y]
 }
 
-/// Draws the window. Returns false when it should close.
-pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
+/// Draws the Ease Curve dialog when open. Returns false when closed.
+pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
     let Some(mut d) = app.ui.keyframe_curve.clone() else { return false };
-    let tk = app.tokens;
-    let mut keep = true;
-    let mut apply = false;
+    let v = ui.visuals().clone();
+    let well_bg = v.extreme_bg_color;
+    let border_col = v.widgets.noninteractive.bg_stroke.color;
+    let accent_col = v.selection.bg_fill;
+    let hot_col = v.hyperlink_color;
+    let text_col = v.text_color();
+    let dim_col = v.weak_text_color();
+    let mut open = true;
     let mut elems: Vec<(String, Rect, String)> = Vec::new();
 
-    egui::Window::new(tl!("Ease Curve"))
-        .id(egui::Id::unique("keyframe-ease-curve"))
-        .collapsible(false)
-        .resizable(false)
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(crate::widgets::dialog_center(ctx))
-        .show(ctx, |ui| {
-            ui.label(egui::RichText::new(tl!("Drag the handles: a control point above the top line overshoots")).small().color(tk.text_dim));
+    let shown = Dialog::new(tl!("Ease Curve"))
+        .automation_key("kfcurve")
+        .opened(Bind::bound(&mut open))
+        .buttons([
+            FooterButton::new(tl!("Cancel"), DialogRole::Cancel).key("cancel"),
+            FooterButton::new(tl!("Apply"), DialogRole::Accept).key("apply"),
+        ])
+        .show(ui, |ui, _| {
+            Text::new(tl!("Drag the handles: a control point above the top line overshoots")).shade(Shade::Muted).show(ui);
+            ui.add_space(4.0);
             let (r, resp) = ui.allocate_exact_size(GRAPH, Sense::click_and_drag());
             let p = ui.painter_at(r);
-            p.rect_filled(r, 4.0, tk.control_well);
-            p.rect_stroke(r, 4.0, Stroke::new(1.0, tk.field_border), egui::StrokeKind::Inside);
-            // grid at every quarter, with the 0 and 1 value lines stronger (they are what the graph
-            // reads against: the start and the end of the segment)
+            p.rect_filled(r, 4.0, well_bg);
+            p.rect_stroke(r, 4.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
             for i in 1..4 {
                 let g = i as f32 / 4.0;
                 let x = r.min.x + g * r.width();
-                p.line_segment([Pos2::new(x, r.min.y), Pos2::new(x, r.max.y)], Stroke::new(1.0, tk.field_border.gamma_multiply(0.45)));
+                p.line_segment([Pos2::new(x, r.min.y), Pos2::new(x, r.max.y)], Stroke::new(1.0, border_col.gamma_multiply(0.45)));
             }
-            for (v, strong) in [(0.0, true), (0.25, false), (0.5, false), (0.75, false), (1.0, true)] {
-                let y = to_screen(r, [0.0, v]).y;
+            for (val, strong) in [(0.0, true), (0.25, false), (0.5, false), (0.75, false), (1.0, true)] {
+                let y = to_screen(r, [0.0, val]).y;
                 let s = if strong { 1.4 } else { 1.0 };
-                p.line_segment([Pos2::new(r.min.x, y), Pos2::new(r.max.x, y)], Stroke::new(s, tk.field_border.gamma_multiply(if strong { 0.9 } else { 0.35 })));
+                p.line_segment([Pos2::new(r.min.x, y), Pos2::new(r.max.x, y)], Stroke::new(s, border_col.gamma_multiply(if strong { 0.9 } else { 0.35 })));
             }
-            // the curve, sampled as the renderer evaluates it
             let mut prev = to_screen(r, [0.0, filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], 0.0)]);
             for i in 1..=64 {
                 let x = i as f64 / 64.0;
                 let y = filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], x);
                 let at = to_screen(r, [x, y]);
-                p.line_segment([prev, at], Stroke::new(2.0, tk.accent));
+                p.line_segment([prev, at], Stroke::new(2.0, accent_col));
                 prev = at;
             }
-            // handle lines and dots
             let a = Pos2::new(r.min.x, to_screen(r, [0.0, 0.0]).y);
             let b = Pos2::new(r.max.x, to_screen(r, [1.0, 1.0]).y);
             let out_at = to_screen(r, d.out);
             let in_at = to_screen(r, d.into);
-            p.line_segment([a, out_at], Stroke::new(1.0, tk.hot_text.gamma_multiply(0.7)));
-            p.line_segment([b, in_at], Stroke::new(1.0, tk.hot_text.gamma_multiply(0.7)));
-            p.circle_filled(a, 3.0, tk.text_dim);
-            p.circle_filled(b, 3.0, tk.text_dim);
+            p.line_segment([a, out_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
+            p.line_segment([b, in_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
+            p.circle_filled(a, 3.0, dim_col);
+            p.circle_filled(b, 3.0, dim_col);
             let dot = |p: &egui::Painter, c: Pos2, hot: bool| {
-                let col = if hot { tk.hot_text } else { tk.text };
+                let col = if hot { hot_col } else { text_col };
                 p.circle_filled(c, 6.0, col);
-                p.circle_stroke(c, 6.0, Stroke::new(1.5, tk.control_well));
+                p.circle_stroke(c, 6.0, Stroke::new(1.5, well_bg));
             };
             let hot_out = d.dragging == Some(0) || resp.hover_pos().is_some_and(|h| h.distance(out_at) < 12.0);
             let hot_in = d.dragging == Some(1) || resp.hover_pos().is_some_and(|h| h.distance(in_at) < 12.0);
@@ -139,7 +199,6 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
             dot(&p, in_at, hot_in);
             elems.push(("kfcurve.handle.out".into(), Rect::from_center_size(out_at, Vec2::splat(20.0)), "out".into()));
             elems.push(("kfcurve.handle.in".into(), Rect::from_center_size(in_at, Vec2::splat(20.0)), "in".into()));
-            // drag: grab the nearer handle, then follow the pointer until release
             if resp.drag_started()
                 && let Some(pos) = resp.interact_pointer_pos()
             {
@@ -161,20 +220,30 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
                 }
             }
             ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new(format!("out  x {:.2}  y {:.2}     in  x {:.2}  y {:.2}", d.out[0], d.out[1], d.into[0], d.into[1]))
-                    .small()
-                    .color(tk.text_dim),
-            );
+            let seg_note = if d.extra_segments.is_empty() {
+                format!("out ({:.2}, {:.2})   in ({:.2}, {:.2})", d.out[0], d.out[1], d.into[0], d.into[1])
+            } else {
+                format!(
+                    "out ({:.2}, {:.2})   in ({:.2}, {:.2})  ·  {}",
+                    d.out[0],
+                    d.out[1],
+                    d.into[0],
+                    d.into[1],
+                    tlf!("{n} segments", n = d.extra_segments.len() + 1)
+                )
+            };
+            Text::new(seg_note).shade(Shade::Muted).show(ui);
             ui.add_space(6.0);
-            ui.label(egui::RichText::new(tl!("Presets")).strong());
+            Text::new(tl!("Presets")).show(ui);
+            ui.add_space(2.0);
             let current = matching_preset(d.out, d.into);
             egui::Grid::new("kfcurve-presets").num_columns(2).spacing([6.0, 4.0]).show(ui, |ui| {
                 for (i, preset) in EASE_PRESETS.iter().enumerate() {
                     let sel = current.is_some_and(|c| c.id == preset.id);
-                    let b = ui.add_sized([128.0, 22.0], egui::Button::selectable(sel, crate::i18n::t(preset.label)));
-                    elems.push((format!("kfcurve.preset.{}", preset.id), b.rect, preset.label.to_string()));
-                    if b.clicked() {
+                    let out_btn = ToggleButton::new(crate::i18n::t(preset.label), Bind::given(sel))
+                        .automation_key(format!("kfcurve.preset.{}", preset.id))
+                        .show(ui);
+                    if out_btn.value().is_some() {
                         let (o, i2) = preset.handles();
                         d.out = o;
                         d.into = i2;
@@ -184,53 +253,46 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
                     }
                 }
             });
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let c = ui.button(tl!("Cancel"));
-                elems.push(("kfcurve.cancel".into(), c.rect, "Cancel".into()));
-                if c.clicked() {
-                    keep = false;
-                }
-                let o = ui.add(egui::Button::new(egui::RichText::new(tl!("Apply")).color(Color32::WHITE)).fill(tk.accent));
-                elems.push(("kfcurve.apply".into(), o.rect, "Apply".into()));
-                if o.clicked() {
-                    apply = true;
-                }
-            });
         });
+
     for (id, r, l) in elems {
         app.auto.add(&id, r, &l);
     }
-    if crate::widgets::escape_closes(ctx) {
-        keep = false;
-    }
-    if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !ctx.egui_wants_keyboard_input() {
-        apply = true;
-    }
-    if apply {
-        let mut params = json!({
-            "clip": d.clip,
-            "effect": d.effect,
-            "param": d.param,
-            "from": d.from,
-            "to": d.to,
-            "out": [d.out[0], d.out[1]],
-            "in": [d.into[0], d.into[1]],
-        });
-        if let Some(m) = d.mask {
-            params["mask"] = json!(m);
+
+    if let Some(answer) = shown.output.result(|| ()) {
+        if matches!(answer, DialogResult::Ok(())) {
+            let segments: Vec<(i64, i64)> = std::iter::once((d.from, d.to)).chain(d.extra_segments.iter().copied()).collect();
+            for (idx, (from, to)) in segments.into_iter().enumerate() {
+                let mut params = json!({
+                    "clip": d.clip,
+                    "effect": d.effect,
+                    "param": d.param,
+                    "from": from,
+                    "to": to,
+                    "out": [d.out[0], d.out[1]],
+                    "in": [d.into[0], d.into[1]],
+                    "begin": idx == 0,
+                    "merge": idx > 0,
+                });
+                if let Some(m) = d.mask {
+                    params["mask"] = json!(m);
+                }
+                if let Err(e) = app.session.execute("effects.setKeyframeCurve", params) {
+                    app.ui.status = e.to_string();
+                    break;
+                }
+            }
         }
-        if let Err(e) = app.session.execute("effects.setKeyframeCurve", params) {
-            app.ui.status = e.to_string();
-        }
-        keep = false;
+        app.ui.keyframe_curve = None;
+        return false;
     }
-    if keep {
+    if open {
         app.ui.keyframe_curve = Some(d);
+        true
     } else {
         app.ui.keyframe_curve = None;
+        false
     }
-    keep
 }
 
 #[cfg(test)]
