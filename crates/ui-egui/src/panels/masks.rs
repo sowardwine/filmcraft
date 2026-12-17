@@ -277,6 +277,27 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
         return;
     }
     let Some(frame) = crate::panels::monitor_view::frame_size(app, crate::panels::monitor::Which::Program) else { return };
+    let mt = item.effect_time_at(ph);
+    let Some(to_doc) = clip_to_doc(app, &item, mt) else { return };
+    let from_doc = to_doc.inverse();
+    let space = craft::ui::canvas::canvas_space(&craft::ui::runtime::env::Env::of(ui).view());
+    let view = space.as_ref().map(|s| s.view).unwrap_or_else(|| {
+        let scale = (pic.width().max(1.0) / frame.0.max(1) as f32).min(pic.height().max(1.0) / frame.1.max(1) as f32).max(0.0001);
+        craft::behavior::CanvasView::new(pic, craft::behavior::kurbo::Point::new(f64::from(frame.0) / 2.0, f64::from(frame.1) / 2.0), f64::from(scale))
+    });
+    let doc_size = space
+        .as_ref()
+        .and_then(|s| s.document())
+        .unwrap_or_else(|| craft::behavior::kurbo::Size::new(f64::from(frame.0), f64::from(frame.1)));
+    let picture = Rect::from_two_pos(
+        view.to_screen(craft::behavior::kurbo::Point::ZERO),
+        view.to_screen(craft::behavior::kurbo::Point::new(doc_size.width, doc_size.height)),
+    )
+    .intersect(pic);
+    let to_clip = |p: Pos2| {
+        let c = from_doc * view.to_doc(p);
+        Vec2::new(c.x, c.y)
+    };
     let resp = ui.interact(pic, ui.scope_id().with("mask-box"), Sense::click_and_drag());
     app.auto.add("program.maskBox", pic, "Box mask");
     if resp.hovered() {
@@ -284,7 +305,7 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
     }
     let from_id = ui.scope_id().with("mask-box-from");
     let last_id = ui.scope_id().with("mask-box-last");
-    let at = |p: Pos2| p.clamp(pic.min, pic.max);
+    let at = |p: Pos2| p.clamp(picture.min, picture.max);
     if resp.drag_started()
         && let Some(p) = ui.input(|i| i.pointer.press_origin()).or_else(|| resp.interact_pointer_pos()).map(at)
     {
@@ -298,14 +319,6 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
     }
     let from = ui.data(|d| d.get_temp::<Pos2>(from_id));
     let last = ui.data(|d| d.get_temp::<Pos2>(last_id)).or(from);
-    // The picture is fitted into the canvas and centred: the panel is not the picture's aspect, so the same scale
-    // applies to both axes and the leftover margin is a letterbox around it. Mapping the other way without that
-    // offset put the rectangle the user dragged and the mask that landed at different places.
-    let scale = (pic.width().max(1.0) / frame.0.max(1) as f32).min(pic.height().max(1.0) / frame.1.max(1) as f32).max(0.0001);
-    let shown = vec2(frame.0.max(1) as f32 * scale, frame.1.max(1) as f32 * scale);
-    let origin = pic.center() - shown / 2.0;
-    let picture = Rect::from_min_size(origin, shown).intersect(pic);
-    let to_clip = |p: Pos2| Vec2::new(((p.x - origin.x) / scale) as f64, ((p.y - origin.y) / scale) as f64);
     if let (Some(a), Some(b)) = (from, last) {
         let r = Rect::from_two_pos(a, b).intersect(picture);
         let painter = ui.painter().with_clip_rect(pic);
@@ -321,14 +334,10 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
             }
         }
         painter.rect_stroke(r, 0.0, Stroke::new(1.5, Color32::from_rgb(0x5a, 0xb4, 0xff)), egui::StrokeKind::Middle);
-        let (p0, p1) = (to_clip(r.min), to_clip(r.max));
-        painter.text(
-            r.left_top() + vec2(0.0, -6.0),
-            Align2::LEFT_BOTTOM,
-            format!("{} × {}", (p1.x - p0.x).abs().round() as i64, (p1.y - p0.y).abs().round() as i64),
-            egui::FontId::proportional(11.0),
-            Color32::WHITE,
-        );
+        let (tl, tr, bl) = (to_clip(r.left_top()), to_clip(r.right_top()), to_clip(r.left_bottom()));
+        let w = (tr.x - tl.x).hypot(tr.y - tl.y).round() as i64;
+        let h = (bl.x - tl.x).hypot(bl.y - tl.y).round() as i64;
+        painter.text(r.left_top() + vec2(0.0, -6.0), Align2::LEFT_BOTTOM, format!("{w} × {h}"), egui::FontId::proportional(11.0), Color32::WHITE);
     }
     if resp.drag_stopped() {
         let end = ui.input(|i| i.pointer.latest_pos()).map(at).or(last);
@@ -337,15 +346,13 @@ fn box_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: egui::Rect) {
             d.remove::<Pos2>(last_id);
         });
         let (Some(a), Some(b)) = (from, end) else { return };
-        let r = Rect::from_two_pos(a, b);
+        let r = Rect::from_two_pos(a, b).intersect(picture);
         if r.width() < 4.0 || r.height() < 4.0 {
             return;
         }
-        let (p0, p1) = (to_clip(r.min), to_clip(r.max));
-        let center = [(p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0];
-        let size = [(p1.x - p0.x).abs(), (p1.y - p0.y).abs()];
+        let corners: Vec<[f64; 2]> = box_corners_in_clip(r, &view, from_doc).into_iter().map(|c| [c.x, c.y]).collect();
         app.mask_box = None;
-        let out = app.session.execute("masks.add", json!({"clip": clip.0, "effect": effect, "shape": "rectangle", "center": center, "size": size}));
+        let out = app.session.execute("masks.add", json!({"clip": clip.0, "effect": effect, "shape": "polygon", "path": corners}));
         if let Err(e) = out {
             app.ui.status = e.to_string();
         } else {
@@ -689,5 +696,44 @@ pub fn path_value(app: &mut FilmcraftApp, ui: &mut egui::Ui, clip: ClipId, effec
         Text::new(format!("{d}/{n}")).shade(Shade::Muted).show(ui);
         // the job's counters change off the UI thread; nothing else wakes the frame to show them
         ui.ctx().request_repaint();
+    }
+}
+
+/// Maps the four corners of a dragged screen rectangle into clip-local pixel coordinates using the
+/// monitor's active `CanvasView` and the inverse of `clip_to_doc` (Motion + PAR).
+fn box_corners_in_clip(r: egui::Rect, view: &craft::behavior::CanvasView, from_doc: craft::behavior::kurbo::Affine) -> [Vec2; 4] {
+    [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()].map(|p| {
+        let c = from_doc * view.to_doc(p);
+        Vec2::new(c.x, c.y)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::box_corners_in_clip;
+    use craft::behavior::kurbo::{Affine, Point};
+    use craft::behavior::CanvasView;
+    use egui::{Rect, pos2};
+
+    #[test]
+    fn box_corners_round_trip_under_zoom_pan_and_clip_motion() {
+        let screen_canvas = Rect::from_min_max(pos2(120.0, 80.0), pos2(920.0, 580.0));
+        // Monitor zoomed to 1.35x and panned away from the sequence centre.
+        let view = CanvasView::new(screen_canvas, Point::new(720.0, 410.0), 1.35);
+        // Clip scaled (0.5x, e.g. 4K in 1080p), translated, and rotated 23 degrees.
+        let to_doc = Affine::translate((960.0, 540.0)) * Affine::rotate(23.0_f64.to_radians()) * Affine::scale(0.5) * Affine::translate((-1920.0, -1080.0));
+        let from_doc = to_doc.inverse();
+
+        let dragged = Rect::from_min_max(pos2(300.0, 190.0), pos2(640.0, 420.0));
+        let clip_corners = box_corners_in_clip(dragged, &view, from_doc);
+        let expected_screen = [dragged.left_top(), dragged.right_top(), dragged.right_bottom(), dragged.left_bottom()];
+
+        for (clip_pt, screen_pt) in clip_corners.into_iter().zip(expected_screen) {
+            let back = view.to_screen(to_doc * Point::new(clip_pt.x, clip_pt.y));
+            assert!(
+                (back.x - screen_pt.x).abs() < 1e-3 && (back.y - screen_pt.y).abs() < 1e-3,
+                "mask corner drifted: dragged {screen_pt:?} -> back {back:?}"
+            );
+        }
     }
 }
