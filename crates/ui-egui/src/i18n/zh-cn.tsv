@@ -3812,31 +3812,31 @@
 	AV1 2160p 4K Ultra HD	AV1 2160p 4K 超高清
 	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080，VBR 1 次，目标 14 Mbps，AAC 320 kbps
 	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160，VBR 1 次，目标 35 Mbps，AAC 320 kbps
-Drag a rectangle over the picture to keep just that area	拖框裁出画面保留的区域
-The chosen clip is not in the open sequence	所选片段不在当前打开的序列里
-Move the playhead onto the clip to draw its mask	把播放头移到该片段上再画遮罩
-Files dropped on the Timeline	拖到时间线的文件
-Keep in Project	只放进项目
-Add to Sequence	同时放到序列
-{n} files are in the project. Add them to the Sequence too?	{n} 个文件已放进项目。要同时加到序列里吗？
-{n} files are in the project; choose whether they also go on the Timeline	{n} 个文件已放进项目；选择是否同时放到时间线
-Previous Caption Match	上一句
-Next Caption Match	下一句
-Replace in Selection	替换选中
-Replace All Captions	全部替换
-Ease Curve	缓动曲线
-Ease Curve…	缓动曲线…
-Drag the handles: a control point above the top line overshoots	拖动控制柄：控制点拉出顶线会产生过冲回弹
-Add at least two keyframes to edit an ease curve	需要至少两个关键帧才能编辑缓动曲线
-{n} segments	{n} 个段
-Ease	缓动
-Ease In-Out	缓入缓出
-Smooth	平滑
-Smooth In	平滑进入
-Long Tail	长尾衰减
-Cubic In-Out	三次缓入缓出
-Quint Out	五次强缓出
-Expo Out	指数急刹
-Anticipate	预备回拉
-Back Out	过冲回弹
-Snap	阶跃吸附
+	Drag a rectangle over the picture to keep just that area	拖框裁出画面保留的区域
+	The chosen clip is not in the open sequence	所选片段不在当前打开的序列里
+	Move the playhead onto the clip to draw its mask	把播放头移到该片段上再画遮罩
+	Files dropped on the Timeline	拖到时间线的文件
+	Keep in Project	只放进项目
+	Add to Sequence	同时放到序列
+	{n} files are in the project. Add them to the Sequence too?	{n} 个文件已放进项目。要同时加到序列里吗？
+	{n} files are in the project; choose whether they also go on the Timeline	{n} 个文件已放进项目；选择是否同时放到时间线
+	Previous Caption Match	上一句
+	Next Caption Match	下一句
+	Replace in Selection	替换选中
+	Replace All Captions	全部替换
+	Ease Curve	缓动曲线
+	Ease Curve…	缓动曲线…
+	Drag the handles: a control point above the top line overshoots	拖动控制柄：控制点拉出顶线会产生过冲回弹
+	Add at least two keyframes to edit an ease curve	需要至少两个关键帧才能编辑缓动曲线
+	{n} segments	{n} 个段
+	Ease	缓动
+	Ease In-Out	缓入缓出
+	Smooth	平滑
+	Smooth In	平滑进入
+	Long Tail	长尾衰减
+	Cubic In-Out	三次缓入缓出
+	Quint Out	五次强缓出
+	Expo Out	指数急刹
+	Anticipate	预备回拉
+	Back Out	过冲回弹
+	Snap	阶跃吸附
