@@ -102,6 +102,22 @@ impl Driver {
         self.ok("ui.click", json!({"id": id, "button": "right"}));
         self.frames(3);
     }
+    /// Pointer move to `at` without pressing, one frame.
+    fn move_to(&mut self, at: egui::Pos2) {
+        self.harness.input_mut().events.push(egui::Event::PointerMoved(at));
+        self.frames(1);
+    }
+    /// Move to `at`, press the primary button there and keep it down.
+    fn press_at(&mut self, at: egui::Pos2) {
+        self.move_to(at);
+        self.harness.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        self.frames(1);
+    }
     fn shot(&mut self, name: &str) {
         save_settled_shot(self, &format!("{name}.png"));
     }
@@ -421,4 +437,26 @@ fn double_clicking_a_keyframe_diamond_opens_the_ease_curve() {
     assert!(next.in_curve.is_some(), "the In handle is written on the segment's second key");
     assert_eq!(d.undo_len(), undo + 1, "the whole curve is one undo step");
     assert!(d.find("kfcurve").is_none(), "Apply closed the dialog");
+}
+
+/// Pressing a curve handle away from its centre grabs it without moving it, and dragging then moves
+/// the handle by the same amount as the pointer instead of snapping it to the cursor.
+#[test]
+fn dragging_a_curve_handle_keeps_its_place_under_the_pointer() {
+    let (mut d, clip) = Driver::demo();
+    let (diamond, _) = three_keyframes_first_easing_in(&mut d, &clip);
+    d.double_click(&diamond);
+    d.frames(5);
+    let centre = |r: [f64; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    let before = d.rect("kfcurve.handle.out");
+    let (bx, by) = centre(before);
+    let press = egui::pos2(bx as f32 + 5.0, by as f32 - 4.0);
+    d.press_at(press);
+    let after_rect = d.rect("kfcurve.handle.out");
+    let (hx, hy) = centre(after_rect);
+    assert!((hx - bx).abs() < 1.0 && (hy - by).abs() < 1.0, "pressing the handle does not move it: {before:?} -> {after_rect:?}");
+    d.move_to(egui::pos2(press.x + 40.0, press.y));
+    let (mx, my) = centre(d.rect("kfcurve.handle.out"));
+    d.release(egui::pos2(press.x + 40.0, press.y), egui::Modifiers::NONE);
+    assert!(((mx - hx) - 40.0).abs() < 2.0 && (my - hy).abs() < 2.0, "the handle follows the pointer: {hx} -> {mx}");
 }

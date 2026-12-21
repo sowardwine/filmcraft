@@ -37,12 +37,15 @@ pub struct CurveDraft {
     pub into: [f64; 2],
     /// Which handle a drag is moving: 0 = out, 1 = in.
     pub dragging: Option<u8>,
+    /// Where inside the handle the pointer pressed, so a drag moves the handle by the pointer's
+    /// delta instead of snapping its centre onto the cursor.
+    pub grab_offset: Vec2,
 }
 
 impl CurveDraft {
     #[allow(clippy::too_many_arguments)]
     pub fn new(clip: u64, effect: usize, param: String, mask: Option<usize>, from: i64, to: i64, out: [f64; 2], into: [f64; 2]) -> Self {
-        Self { clip, effect, param, mask, from, to, extra_segments: Vec::new(), out, into, dragging: None }
+        Self { clip, effect, param, mask, from, to, extra_segments: Vec::new(), out, into, dragging: None, grab_offset: Vec2::ZERO }
     }
 }
 
@@ -116,7 +119,12 @@ pub fn open_for_keyframe(app: &mut FilmcraftApp, target: &KeyframeRef) -> bool {
     true
 }
 
-const GRAPH: Vec2 = Vec2::new(280.0, 210.0);
+const GRAPH: Vec2 = Vec2::new(280.0, 200.0);
+/// The preset column beside the graph: two buttons a row, as wide as the graph is tall.
+const PRESETS_W: f32 = 250.0;
+const COL_GAP: f32 = 14.0;
+/// A press this close to a handle grabs it.
+const HIT_RADIUS: f32 = 14.0;
 
 /// The graph's value range: enough headroom for the overshoot presets (−0.4 and 1.56 are the ends
 /// of the library) without flattening an ordinary ease into a straight line.
@@ -135,6 +143,19 @@ fn from_screen(r: Rect, p: Pos2) -> [f64; 2] {
     [x, y]
 }
 
+/// Where a press on a handle sits relative to the handle's centre: a drag moves the handle by the
+/// pointer's movement, so it stays under the finger instead of jumping to the cursor.
+fn grab(pos: Pos2, handle: Pos2) -> Vec2 {
+    pos - handle
+}
+
+/// The handle's place after the pointer moved to `pos` with `offset` held: the pointer position
+/// shifted back by the grab, clamped to the graph's time and the overshoot value range.
+fn dragged(r: Rect, pos: Pos2, offset: Vec2) -> [f64; 2] {
+    let v = from_screen(r, pos - offset);
+    [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)]
+}
+
 /// Draws the Ease Curve dialog when open. Returns false when closed.
 pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
     let Some(mut d) = app.ui.keyframe_curve.clone() else { return false };
@@ -151,113 +172,142 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
     let shown = Dialog::new(tl!("Ease Curve"))
         .automation_key("kfcurve")
         .opened(Bind::bound(&mut open))
-        .buttons([
-            FooterButton::new(tl!("Cancel"), DialogRole::Cancel).key("cancel"),
-            FooterButton::new(tl!("Apply"), DialogRole::Accept).key("apply"),
-        ])
+        .buttons([FooterButton::new(tl!("Cancel"), DialogRole::Cancel).key("cancel"), FooterButton::new(tl!("Apply"), DialogRole::Accept).key("apply")])
         .show(ui, |ui, _| {
-            Text::new(tl!("Drag the handles: a control point above the top line overshoots")).shade(Shade::Muted).show(ui);
-            ui.add_space(4.0);
-            let r = ui.allocate_space(GRAPH).1;
-            // Raw pointer input: a craft container may run its body once more in a sizing pass, and
-            // an egui widget registered in both runs would clash on its id (debug builds warn).
-            let (pointer, pressed, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_pressed(), i.pointer.primary_down()));
-            let p = ui.painter_at(r);
-            p.rect_filled(r, 4.0, well_bg);
-            p.rect_stroke(r, 4.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
-            for i in 1..4 {
-                let g = i as f32 / 4.0;
-                let x = r.min.x + g * r.width();
-                p.line_segment([Pos2::new(x, r.min.y), Pos2::new(x, r.max.y)], Stroke::new(1.0, border_col.gamma_multiply(0.45)));
-            }
-            for (val, strong) in [(0.0, true), (0.25, false), (0.5, false), (0.75, false), (1.0, true)] {
-                let y = to_screen(r, [0.0, val]).y;
-                let s = if strong { 1.4 } else { 1.0 };
-                p.line_segment([Pos2::new(r.min.x, y), Pos2::new(r.max.x, y)], Stroke::new(s, border_col.gamma_multiply(if strong { 0.9 } else { 0.35 })));
-            }
-            let mut prev = to_screen(r, [0.0, filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], 0.0)]);
-            for i in 1..=64 {
-                let x = i as f64 / 64.0;
-                let y = filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], x);
-                let at = to_screen(r, [x, y]);
-                p.line_segment([prev, at], Stroke::new(2.0, accent_col));
-                prev = at;
-            }
-            let a = Pos2::new(r.min.x, to_screen(r, [0.0, 0.0]).y);
-            let b = Pos2::new(r.max.x, to_screen(r, [1.0, 1.0]).y);
-            let out_at = to_screen(r, d.out);
-            let in_at = to_screen(r, d.into);
-            p.line_segment([a, out_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
-            p.line_segment([b, in_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
-            p.circle_filled(a, 3.0, dim_col);
-            p.circle_filled(b, 3.0, dim_col);
-            let dot = |p: &egui::Painter, c: Pos2, hot: bool| {
-                let col = if hot { hot_col } else { text_col };
-                p.circle_filled(c, 6.0, col);
-                p.circle_stroke(c, 6.0, Stroke::new(1.5, well_bg));
-            };
-            let near = |h: Pos2| pointer.is_some_and(|h: Pos2| h.distance(h) < 12.0);
-            let hot_out = d.dragging == Some(0) || near(out_at);
-            let hot_in = d.dragging == Some(1) || near(in_at);
-            dot(&p, out_at, hot_out);
-            dot(&p, in_at, hot_in);
-            elems.push(("kfcurve.handle.out".into(), Rect::from_center_size(out_at, Vec2::splat(20.0)), "out".into()));
-            elems.push(("kfcurve.handle.in".into(), Rect::from_center_size(in_at, Vec2::splat(20.0)), "in".into()));
-            if pressed && r.contains(pointer.unwrap_or(Pos2::ZERO)) {
-                if let Some(pos) = pointer {
-                    d.dragging = Some(if pos.distance(out_at) <= pos.distance(in_at) { 0 } else { 1 });
-                }
-            }
-            match d.dragging {
-                Some(which) if down => {
-                    if let Some(pos) = pointer {
-                        let v = from_screen(r, pos);
-                        if which == 0 {
-                            d.out = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
-                        } else {
-                            d.into = [v[0].clamp(0.0, 1.0), v[1].clamp(-2.0, 3.0)];
+            // The dialog is content-sized: without a cap the preset row would stretch across the
+            // whole viewport and leave the graph in a sea of empty space.
+            ui.set_max_width(GRAPH.x + COL_GAP + PRESETS_W);
+            // The dialog body runs twice in a pass: a measuring run lays it out in a temporary
+            // Ui at the origin, then the real run places it. Pointer positions only line up with
+            // the real rect, so the measuring run must not move the handles or register their
+            // hit areas.
+            let live = !craft::ui::runtime::measure::active(ui.ctx());
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_min_width(GRAPH.x);
+                    ui.set_max_width(GRAPH.x);
+                    let r = ui.allocate_space(GRAPH).1;
+                    let (pointer, pressed, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_pressed(), i.pointer.primary_down()));
+                    let p = ui.painter_at(r);
+                    p.rect_filled(r, 4.0, well_bg);
+                    p.rect_stroke(r, 4.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
+                    for i in 1..4 {
+                        let g = i as f32 / 4.0;
+                        let x = r.min.x + g * r.width();
+                        p.line_segment([Pos2::new(x, r.min.y), Pos2::new(x, r.max.y)], Stroke::new(1.0, border_col.gamma_multiply(0.45)));
+                    }
+                    for (val, strong) in [(0.0, true), (0.25, false), (0.5, false), (0.75, false), (1.0, true)] {
+                        let y = to_screen(r, [0.0, val]).y;
+                        let s = if strong { 1.4 } else { 1.0 };
+                        p.line_segment(
+                            [Pos2::new(r.min.x, y), Pos2::new(r.max.x, y)],
+                            Stroke::new(s, border_col.gamma_multiply(if strong { 0.9 } else { 0.35 })),
+                        );
+                    }
+                    let mut prev = to_screen(r, [0.0, filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], 0.0)]);
+                    for i in 1..=64 {
+                        let x = i as f64 / 64.0;
+                        let y = filmcraft_project::keyframe::cubic_bezier_y_for_x(d.out[0], d.out[1], d.into[0], d.into[1], x);
+                        let at = to_screen(r, [x, y]);
+                        p.line_segment([prev, at], Stroke::new(2.0, accent_col));
+                        prev = at;
+                    }
+                    let a = Pos2::new(r.min.x, to_screen(r, [0.0, 0.0]).y);
+                    let b = Pos2::new(r.max.x, to_screen(r, [1.0, 1.0]).y);
+                    let out_at = to_screen(r, d.out);
+                    let in_at = to_screen(r, d.into);
+                    p.line_segment([a, out_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
+                    p.line_segment([b, in_at], Stroke::new(1.0, hot_col.gamma_multiply(0.7)));
+                    p.circle_filled(a, 3.0, dim_col);
+                    p.circle_filled(b, 3.0, dim_col);
+                    let dot = |p: &egui::Painter, c: Pos2, hot: bool| {
+                        let col = if hot { hot_col } else { text_col };
+                        p.circle_filled(c, 6.0, col);
+                        p.circle_stroke(c, 6.0, Stroke::new(1.5, well_bg));
+                    };
+                    let near = |h: Pos2| pointer.is_some_and(|p| p.distance(h) <= HIT_RADIUS);
+                    let hot_out = d.dragging == Some(0) || near(out_at);
+                    let hot_in = d.dragging == Some(1) || near(in_at);
+                    dot(&p, out_at, hot_out);
+                    dot(&p, in_at, hot_in);
+                    if live {
+                        elems.push(("kfcurve.handle.out".into(), Rect::from_center_size(out_at, Vec2::splat(20.0)), "out".into()));
+                        elems.push(("kfcurve.handle.in".into(), Rect::from_center_size(in_at, Vec2::splat(20.0)), "in".into()));
+                        if d.dragging.is_some() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        } else if near(out_at) || near(in_at) {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                        }
+                        if pressed && let Some(pos) = pointer && r.contains(pos) {
+                            let (d_out, d_in) = (pos.distance(out_at), pos.distance(in_at));
+                            if d_out.min(d_in) <= HIT_RADIUS {
+                                let (which, at) = if d_out <= d_in { (0, out_at) } else { (1, in_at) };
+                                d.dragging = Some(which);
+                                d.grab_offset = grab(pos, at);
+                            }
+                        }
+                        match d.dragging {
+                            Some(which) if down => {
+                                if let Some(pos) = pointer {
+                                    let v = dragged(r, pos, d.grab_offset);
+                                    if which == 0 {
+                                        d.out = v;
+                                    } else {
+                                        d.into = v;
+                                    }
+                                }
+                            }
+                            Some(_) => {
+                                d.dragging = None;
+                                d.grab_offset = Vec2::ZERO;
+                            }
+                            None => {}
                         }
                     }
-                }
-                Some(_) => d.dragging = None,
-                None => {}
-            }
-            ui.add_space(4.0);
-            let seg_note = if d.extra_segments.is_empty() {
-                format!("out ({:.2}, {:.2})   in ({:.2}, {:.2})", d.out[0], d.out[1], d.into[0], d.into[1])
-            } else {
-                format!(
-                    "out ({:.2}, {:.2})   in ({:.2}, {:.2})  ·  {}",
-                    d.out[0],
-                    d.out[1],
-                    d.into[0],
-                    d.into[1],
-                    tlf!("{n} segments", n = d.extra_segments.len() + 1)
-                )
-            };
-            Text::new(seg_note).shade(Shade::Muted).show(ui);
-            ui.add_space(6.0);
-            Text::new(tl!("Presets")).show(ui);
-            ui.add_space(2.0);
-            let current = matching_preset(d.out, d.into);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-                for preset in EASE_PRESETS.iter() {
-                    let sel = current.is_some_and(|c| c.id == preset.id);
-                    let out_btn = ToggleButton::new(crate::i18n::t(preset.label), Bind::given(sel))
-                        .automation_key(format!("kfcurve.preset.{}", preset.id))
-                        .show(ui);
-                    if out_btn.value().is_some() {
-                        let (o, i2) = preset.handles();
-                        d.out = o;
-                        d.into = i2;
-                    }
-                }
+                    ui.add_space(4.0);
+                    let seg_note = if d.extra_segments.is_empty() {
+                        format!("out {:.2}  {:.2}   in {:.2}  {:.2}", d.out[0], d.out[1], d.into[0], d.into[1])
+                    } else {
+                        format!(
+                            "out {:.2}  {:.2}   in {:.2}  {:.2}  ·  {}",
+                            d.out[0],
+                            d.out[1],
+                            d.into[0],
+                            d.into[1],
+                            tlf!("{n} segments", n = d.extra_segments.len() + 1)
+                        )
+                    };
+                    Text::new(seg_note).shade(Shade::Muted).show(ui);
+                });
+                ui.add_space(COL_GAP);
+                ui.vertical(|ui| {
+                    ui.set_min_width(PRESETS_W);
+                    ui.set_max_width(PRESETS_W);
+                    Text::new(tl!("Presets")).show(ui);
+                    ui.add_space(2.0);
+                    let current = matching_preset(d.out, d.into);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+                        for preset in EASE_PRESETS.iter() {
+                            let sel = current.is_some_and(|c| c.id == preset.id);
+                            let out_btn = ToggleButton::new(crate::i18n::t(preset.label), Bind::given(sel))
+                                .automation_key(format!("kfcurve.preset.{}", preset.id))
+                                .show(ui);
+                            if live && out_btn.value().is_some() {
+                                let (o, i2) = preset.handles();
+                                d.out = o;
+                                d.into = i2;
+                            }
+                        }
+                    });
+                });
             });
+            ui.add_space(6.0);
+            Text::new(tl!("Drag the handles: a control point above the top line overshoots")).shade(Shade::Muted).show(ui);
         });
 
     for (id, r, l) in elems {
-        app.auto.add(&id, r, &l);
+        crate::automation::access_region(ui, &id, r, &l);
     }
 
     if let Some(answer) = shown.output.result(|| ()) {
@@ -333,5 +383,20 @@ mod tests {
             let back = from_screen(r, to_screen(r, p));
             assert!((back[0] - p[0]).abs() < 1e-4 && (back[1] - p[1]).abs() < 1e-4, "{p:?} -> {back:?}");
         }
+    }
+
+    #[test]
+    fn grabbing_a_handle_keeps_its_place_and_dragging_follows_the_pointer() {
+        let r = Rect::from_min_size(Pos2::new(10.0, 20.0), GRAPH);
+        let handle = to_screen(r, [0.33, 0.33]);
+        // A press a few pixels off the centre grabs the handle without moving it.
+        let press = handle + Vec2::new(6.0, -4.0);
+        let offset = grab(press, handle);
+        let held = dragged(r, press, offset);
+        assert!((held[0] - 0.33).abs() < 1e-3 && (held[1] - 0.33).abs() < 1e-3, "the handle stays under the press: {held:?}");
+        // Moving the pointer 40 px right moves the handle by the same 40 px, whatever the grab offset.
+        let moved = dragged(r, press + Vec2::new(40.0, 0.0), offset);
+        let dx = to_screen(r, moved).x - handle.x;
+        assert!((dx - 40.0).abs() < 1e-3, "the handle follows the pointer one to one, moved by {dx} px");
     }
 }
