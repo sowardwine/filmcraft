@@ -62,32 +62,66 @@ enum Dest {
     New(TrackKind),
 }
 
-/// The destination of `item` at `spot`, refusing a row or a new track of a kind the item (or the
-/// source selection) does not carry.
+/// The destination of `item` at `spot`: matches the item's actual streams, reuses an existing
+/// unlocked track that is free at `spot.at` before creating a new track, and only refuses when the
+/// item carries neither enabled video nor audio.
 fn destination(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, source: Option<SourceDrag>) -> Option<Dest> {
-    let carries = |kind: TrackKind| {
-        source.is_none_or(|s| match kind {
-            TrackKind::Video => s.video,
-            TrackKind::Audio => s.audio,
-        })
+    let (has_v, has_a) = app.session.project.source_streams(item);
+    let wants_v = has_v && source.is_none_or(|s| s.video);
+    let wants_a = has_a && source.is_none_or(|s| s.audio);
+    let carries = |kind: TrackKind| match kind {
+        TrackKind::Video => wants_v,
+        TrackKind::Audio => wants_a,
     };
+    let pick_free_or_new = |kind: TrackKind, start_index: usize| -> Dest {
+        let tracks = seq.tracks(kind);
+        // Prefer the hovered/start track or an existing unlocked free track above it before adding a new track.
+        for (i, t) in tracks.iter().enumerate().skip(start_index).chain(tracks.iter().enumerate().take(start_index)) {
+            if !t.locked && !held_by_another(app, seq, t.id, spot.at, item) {
+                return Dest::Row { kind, index: i, id: t.id.0 };
+            }
+        }
+        Dest::New(kind)
+    };
+
     if let Some(id) = spot.track {
         let track = seq.track(TrackId(id.0))?;
-        if !carries(track.kind) {
-            return None;
+        let kind = if carries(track.kind) {
+            track.kind
+        } else {
+            let other = if track.kind == TrackKind::Video { TrackKind::Audio } else { TrackKind::Video };
+            if carries(other) { other } else { return None }
+        };
+        if kind == track.kind {
+            let index = seq.tracks(kind).iter().position(|t| t.id == track.id)?;
+            // Explicit Insert (Cmd/Ctrl) or dropping on an unlocked free spot lands directly on this track.
+            if !track.locked && (spot.cmd || !held_by_another(app, seq, track.id, spot.at, item)) {
+                return Some(Dest::Row { kind, index, id: track.id.0 });
+            }
+            return Some(pick_free_or_new(kind, index.saturating_add(1)));
         }
-        // A plain drop onto a row that already holds a clip at that time lands on a new track of its kind
-        // instead of silently overwriting the picture that was there (P0-A). Holding Cmd/Ctrl (`spot.cmd`)
-        // keeps the hovered row so an explicit Insert drop can insert into that track.
-        if !spot.cmd && held_by_another(app, seq, track.id, spot.at, item) {
-            return Some(Dest::New(track.kind));
-        }
-        let index = seq.tracks(track.kind).iter().position(|t| t.id == track.id)?;
-        return Some(Dest::Row { kind: track.kind, index, id: track.id.0 });
+        return Some(pick_free_or_new(kind, 0));
     }
-    let kind = kind_of(spot.new_track?)?;
-    let has = app.session.project.item(item).is_some_and(|i| if kind == TrackKind::Video { i.has_video() } else { i.has_audio() });
-    (has && carries(kind)).then_some(Dest::New(kind))
+
+    if let Some(raw_kind) = spot.new_track.and_then(kind_of) {
+        let kind = if carries(raw_kind) {
+            raw_kind
+        } else {
+            let other = if raw_kind == TrackKind::Video { TrackKind::Audio } else { TrackKind::Video };
+            if carries(other) { other } else { return None }
+        };
+        return Some(Dest::New(kind));
+    }
+
+    // Bare timeline space (e.g. empty sequence area): route to a free track of the item's primary stream or create one.
+    let primary = if wants_v {
+        TrackKind::Video
+    } else if wants_a {
+        TrackKind::Audio
+    } else {
+        return None;
+    };
+    Some(pick_free_or_new(primary, 0))
 }
 
 /// Whether `track` already shows a clip other than `item` at `at`, so a Source drop beside it needs a track of its own.
@@ -358,23 +392,40 @@ fn place_items(app: &mut FilmcraftApp, ctx: &egui::Context, spot: &Spot, items: 
     let params = {
         let Some(seq) = app.session.active_sequence() else { return };
         let Some(dest) = destination(app, seq, spot, *first, source) else { return };
+        let (has_v, has_a) = app.session.project.source_streams(*first);
+        let wants_v = has_v && source.is_none_or(|s| s.video);
+        let wants_a = has_a && source.is_none_or(|s| s.audio);
         let (video, audio) = match dest {
-            Dest::Row { kind, index, id } => pair(seq, kind, index, id),
-            // A Source range that needs a fresh row takes a fresh row for its other stream too: pairing it with the
-            // track of the same number let a drop overwrite picture on a track the pointer never touched.
-            Dest::New(TrackKind::Video) if source.is_some() => (json!("new"), json!("new")),
-            Dest::New(TrackKind::Audio) if source.is_some() => (json!("new"), json!("new")),
-            // When landing on a new track, the companion stream also takes a new track if its paired row is occupied.
+            Dest::Row { kind, index, id } => {
+                let (v, a) = pair(seq, kind, index, id);
+                (if wants_v { v } else { Value::Null }, if wants_a { a } else { Value::Null })
+            }
+            // A Source range that needs a fresh row takes a fresh row for its other stream too.
+            Dest::New(TrackKind::Video) if source.is_some() => (if wants_v { json!("new") } else { Value::Null }, if wants_a { json!("new") } else { Value::Null }),
+            Dest::New(TrackKind::Audio) if source.is_some() => (if wants_v { json!("new") } else { Value::Null }, if wants_a { json!("new") } else { Value::Null }),
+            // When landing on a new track, only request `"new"` for streams the item actually carries.
             Dest::New(TrackKind::Video) => {
-                let paired = seq.audio_tracks.get(seq.video_tracks.len()).filter(|t| !held_by_another(app, seq, t.id, spot.at, *first));
-                (json!("new"), paired.map_or(json!("new"), |t| json!(t.id.0)))
+                let paired = seq.audio_tracks.get(seq.video_tracks.len()).filter(|t| !t.locked && !held_by_another(app, seq, t.id, spot.at, *first));
+                (
+                    if wants_v { json!("new") } else { Value::Null },
+                    if wants_a { paired.map_or(json!("new"), |t| json!(t.id.0)) } else { Value::Null },
+                )
             }
             Dest::New(TrackKind::Audio) => {
-                let paired = seq.video_tracks.get(seq.audio_tracks.len()).filter(|t| !held_by_another(app, seq, t.id, spot.at, *first));
-                (paired.map_or(json!("new"), |t| json!(t.id.0)), json!("new"))
+                let paired = seq.video_tracks.get(seq.audio_tracks.len()).filter(|t| !t.locked && !held_by_another(app, seq, t.id, spot.at, *first));
+                (
+                    if wants_v { paired.map_or(json!("new"), |t| json!(t.id.0)) } else { Value::Null },
+                    if wants_a { json!("new") } else { Value::Null },
+                )
             }
         };
-        let mut params = json!({"track": video, "audioTrack": audio, "time": spot.at.0, "insert": spot.cmd});
+        let mut params = json!({"time": spot.at.0, "insert": spot.cmd});
+        if !video.is_null() {
+            params["track"] = video;
+        }
+        if !audio.is_null() {
+            params["audioTrack"] = audio;
+        }
         match items {
             [one] => params["item"] = json!(one.0),
             many => params["items"] = json!(many.iter().map(|i| i.0).collect::<Vec<_>>()),

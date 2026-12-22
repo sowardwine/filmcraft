@@ -3839,3 +3839,6 @@
 	Anticipate	预备回拉
 	Back Out	过冲回弹
 	Snap	阶跃吸附
+	Out ({ox}, {oy})   ·   In ({ix}, {iy})	出点 ({ox}, {oy})   ·   入点 ({ix}, {iy})
+	Nonlinear Presets	非线性预设
+	Smooth	平滑

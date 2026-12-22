@@ -414,6 +414,11 @@ fn show_body(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, clips: &[(Cl
                 rows::handle_events(app, ui, *clip, item, &output, build);
             }
             keys::apply(app, &output.keys, &refs);
+            if let Some(id) = output.keys.double_clicked
+                && let Some(reference) = refs.iter().find(|r| keys::key_id(r) == id)
+            {
+                crate::keyframe_curve::open_for_keyframe(app, reference);
+            }
             if let Some((id, opener)) = output.context_opener.as_ref()
                 && let Some(reference) = refs.iter().find(|r| keys::key_id(r) == *id)
                 && let Some((_, item, _)) = clips.iter().find(|(clip, _, _)| clip.0 == reference.clip)

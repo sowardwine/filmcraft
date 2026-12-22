@@ -119,10 +119,10 @@ pub fn open_for_keyframe(app: &mut FilmcraftApp, target: &KeyframeRef) -> bool {
     true
 }
 
-const GRAPH: Vec2 = Vec2::new(280.0, 200.0);
-/// The preset column beside the graph: two buttons a row, as wide as the graph is tall.
-const PRESETS_W: f32 = 250.0;
-const COL_GAP: f32 = 14.0;
+const GRAPH: Vec2 = Vec2::new(300.0, 220.0);
+/// The preset column beside the graph: spacious wrap layout so Chinese labels have comfortable breathing room.
+const PRESETS_W: f32 = 290.0;
+const COL_GAP: f32 = 20.0;
 /// A press this close to a handle grabs it.
 const HIT_RADIUS: f32 = 14.0;
 
@@ -264,16 +264,17 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
                             None => {}
                         }
                     }
-                    ui.add_space(4.0);
+                    ui.add_space(8.0);
+                    let ox = format!("{:.2}", d.out[0]);
+                    let oy = format!("{:.2}", d.out[1]);
+                    let ix = format!("{:.2}", d.into[0]);
+                    let iy = format!("{:.2}", d.into[1]);
                     let seg_note = if d.extra_segments.is_empty() {
-                        format!("out {:.2}  {:.2}   in {:.2}  {:.2}", d.out[0], d.out[1], d.into[0], d.into[1])
+                        tlf!("Out ({ox}, {oy})   ·   In ({ix}, {iy})", ox = ox, oy = oy, ix = ix, iy = iy)
                     } else {
                         format!(
-                            "out {:.2}  {:.2}   in {:.2}  {:.2}  ·  {}",
-                            d.out[0],
-                            d.out[1],
-                            d.into[0],
-                            d.into[1],
+                            "{}   ·   {}",
+                            tlf!("Out ({ox}, {oy})   ·   In ({ix}, {iy})", ox = ox, oy = oy, ix = ix, iy = iy),
                             tlf!("{n} segments", n = d.extra_segments.len() + 1)
                         )
                     };
@@ -283,11 +284,11 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
                 ui.vertical(|ui| {
                     ui.set_min_width(PRESETS_W);
                     ui.set_max_width(PRESETS_W);
-                    Text::new(tl!("Presets")).show(ui);
-                    ui.add_space(2.0);
+                    Text::new(tl!("Nonlinear Presets")).show(ui);
+                    ui.add_space(8.0);
                     let current = matching_preset(d.out, d.into);
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                         for preset in EASE_PRESETS.iter() {
                             let sel = current.is_some_and(|c| c.id == preset.id);
                             let out_btn = ToggleButton::new(crate::i18n::t(preset.label), Bind::given(sel))
@@ -302,7 +303,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
                     });
                 });
             });
-            ui.add_space(6.0);
+            ui.add_space(12.0);
             Text::new(tl!("Drag the handles: a control point above the top line overshoots")).shade(Shade::Muted).show(ui);
         });
 
