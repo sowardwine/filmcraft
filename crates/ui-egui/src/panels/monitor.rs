@@ -329,9 +329,7 @@ fn picture_canvas(app: &mut FilmcraftApp, ui: &mut egui::Ui, picture: PicturePas
                         hosted = Some(ToolHost::new().run(ui, &pass, tool));
                     } else if which == Which::Source {
                         let response = ToolHost::new().run(ui, &pass, &mut runtime_mut(app, which).drag_tool);
-                        if matches!(pass.press.phase, craft::behavior::PressPhase::DragStart { .. })
-                            && matches!(response.gesture, Some(craft::behavior::GesturePhase::Update))
-                        {
+                        if runtime_mut(app, which).drag_tool.take_just_started() {
                             app.stop_source();
                         }
                         hosted = Some(response);
@@ -585,23 +583,13 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
     };
     // both monitors show time in the active sequence's Display Format
     let time_display = app.session.active_sequence().map(|q| q.settings.display).unwrap_or_default();
-    // Display implicit full-clip marks without writing them into the project on open.
+    // Align with Premiere Pro: show In/Out marks only when explicitly set (or while dragging a range draft).
+    // Dragging the source clip to the timeline still uses the full clip via `source_view().selected_range()`.
     let draft = range_draft(app, which);
-    let (mark_in, mark_out) = if which == Which::Source {
-        (
-            Some(draft.map(|r| r.start).unwrap_or(mark_in.unwrap_or(origin))),
-            Some(
-                draft
-                    .map(|r| Tick(r.end().0.saturating_sub(rate.frame_duration().0)))
-                    .unwrap_or_else(|| mark_out.unwrap_or_else(|| (duration - rate.frame_duration()).max(origin))),
-            ),
-        )
-    } else {
-        (
-            mark_in.map(|m| draft.map(|r| r.start).unwrap_or(m)),
-            mark_out.map(|m| draft.map(|r| Tick(r.end().0.saturating_sub(rate.frame_duration().0))).unwrap_or(m)),
-        )
-    };
+    let (mark_in, mark_out) = (
+        draft.map(|r| r.start).or(mark_in),
+        draft.map(|r| Tick(r.end().0.saturating_sub(rate.frame_duration().0))).or(mark_out),
+    );
     let strip = crate::panels::monitor_time::StripCtx {
         origin,
         end: duration,

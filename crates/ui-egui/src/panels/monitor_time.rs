@@ -76,13 +76,21 @@ pub(crate) fn strip(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, ctx
     let draft = monitor::runtime(app, which).range;
     // A subclip's range is fixed: its band is drawn but its ends and body scrub like the rest of the bar.
     let fixed = which == Which::Source && item.and_then(|item| source_view(&app.session, item)).is_some_and(|view| view.subclip.is_some());
-    let marks = draft.map(|d| (Some(d.preview.start), Some(d.preview.end() - ctx.rate.frame_duration()))).unwrap_or_else(|| {
-        if which == Which::Source {
-            (Some(ctx.mark_in.unwrap_or(ctx.origin)), Some(ctx.mark_out.unwrap_or(ctx.end - ctx.rate.frame_duration())))
-        } else {
-            (ctx.mark_in, ctx.mark_out)
+    let marks = draft
+        .map(|d| (Some(d.preview.start), Some(d.preview.end() - ctx.rate.frame_duration())))
+        .unwrap_or((ctx.mark_in, ctx.mark_out));
+    // Premiere Pro behaviour: the scrub bar body always scrubs the playhead by default (no hand-grab cursor
+    // blocking scrubs). Only allow dragging the whole In/Out band when Alt/Option is held and the marked span
+    // is strictly shorter than the clip/sequence so there is actually room to move it.
+    let full_span = (ctx.end - ctx.origin).0;
+    let movable_span = match marks {
+        (Some(start), Some(out)) => {
+            let span = (out + ctx.rate.frame_duration() - start).0;
+            span > 0 && span < full_span
         }
-    });
+        _ => false,
+    };
+    let band_movable = !fixed && movable_span && ui.input(|i| i.modifiers.alt);
     let mut marker_output = None;
     let mut ruler_output = None;
     TimelineView::new(tl!("Time"), Bind::bound(&mut time_view), ctx.format, ctx.end)
@@ -98,6 +106,7 @@ pub(crate) fn strip(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, ctx
                     .look(RulerLook::Monitor)
                     .in_out(marks)
                     .in_out_fixed(fixed)
+                    .in_out_band_movable(band_movable)
                     .automation_key(format!("{prefix}.scrubBar"))
                     .playhead_key(format!("{prefix}.playhead"))
                     .range_keys(format!("{prefix}.range.in"), format!("{prefix}.range.out"))

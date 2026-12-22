@@ -25,6 +25,10 @@ pub struct SourceDrag {
     pub audio: bool,
 }
 
+/// Minimum pointer travel (in logical points) before dragging from the Source Monitor picture
+/// starts a timeline drop session, avoiding accidental drag/grab triggers on focus clicks.
+const SOURCE_PICTURE_DRAG_THRESHOLD: f32 = 14.0;
+
 /// The Source canvas drag tool; the host supplies the current payload before the pass.
 #[derive(Clone, Debug, Default)]
 pub struct SourceDragTool {
@@ -32,28 +36,52 @@ pub struct SourceDragTool {
     pub payload: Option<SourceDrag>,
     /// The preview prepared for that payload.
     pub preview: DragPreview,
+    press_origin: Option<egui::Pos2>,
     started: bool,
+    just_started: bool,
+}
+
+impl SourceDragTool {
+    /// Returns `true` once on the frame a drag session actually begins past the travel threshold.
+    pub fn take_just_started(&mut self) -> bool {
+        std::mem::take(&mut self.just_started)
+    }
 }
 
 impl CanvasTool for SourceDragTool {
     fn press(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) -> ToolAction {
         self.started = false;
+        self.just_started = false;
         let inside = cx.space().is_some_and(|space| {
             let at = space.view.to_doc(pointer.pos);
             space.document().is_some_and(|doc| (0.0..doc.width).contains(&at.x) && (0.0..doc.height).contains(&at.y))
         });
-        if inside && self.payload.is_some() { ToolAction::Claimed } else { ToolAction::Ignored }
+        if inside && self.payload.is_some() {
+            self.press_origin = Some(pointer.pos);
+            ToolAction::Claimed
+        } else {
+            self.press_origin = None;
+            ToolAction::Ignored
+        }
     }
-    fn drag(&mut self, _: &ToolPointer, cx: &mut ToolContext<'_>) {
+    fn drag(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         if !self.started
+            && self.press_origin.is_some_and(|origin| pointer.pos.distance(origin) >= SOURCE_PICTURE_DRAG_THRESHOLD)
             && let Some(payload) = self.payload
         {
             self.started = true;
+            self.just_started = true;
             cx.start_drag(DragPayload::Source(payload), self.preview.clone());
         }
     }
-    fn release(&mut self, _: &ToolPointer, _: &mut ToolContext<'_>) {}
-    fn cancel(&mut self, _: CancelReason, _: &mut ToolContext<'_>) {}
+    fn release(&mut self, _: &ToolPointer, _: &mut ToolContext<'_>) {
+        self.press_origin = None;
+        self.started = false;
+    }
+    fn cancel(&mut self, _: CancelReason, _: &mut ToolContext<'_>) {
+        self.press_origin = None;
+        self.started = false;
+    }
     fn paint(&self, _: &Draw<'_>, _: &ToolContext<'_>) {}
     fn command_form(&self) -> ToolPath {
         ToolPath::Command("source.insert")
