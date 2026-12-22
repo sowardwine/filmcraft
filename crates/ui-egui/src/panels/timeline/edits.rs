@@ -193,8 +193,8 @@ fn clip(app: &mut FilmcraftApp, _ctx: &egui::Context, event: &EditEvent<ClipEdit
         // a running drag is previewed, not applied
         EditEvent::Begin { .. } | EditEvent::Update { .. } | EditEvent::Cancel { .. } => {
             match event {
-                EditEvent::Begin { .. } => app.ui.drag_track_delta = 0,
-                EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. } if *track_delta != 0 => {
+                EditEvent::Begin { .. } | EditEvent::Cancel { .. } => app.ui.drag_track_delta = 0,
+                EditEvent::Update { value: ClipEdit::Move { track_delta, .. }, .. } => {
                     app.ui.drag_track_delta = *track_delta;
                 }
                 // A trim shows the length it would leave while the edge is still moving, so the drag can be read
@@ -216,16 +216,19 @@ fn clip(app: &mut FilmcraftApp, _ctx: &egui::Context, event: &EditEvent<ClipEdit
     let Some(edit) = committed(event) else { return };
     match edit {
         ClipEdit::Move { clips, delta, track_delta, new_track, copy, insert, .. } => {
-            // A ClipLane reports `track_delta: 0` on its own; the row the preview showed comes from the
-            // drag's earlier frames, so a commit that lost the shift still lands where the drop pointed (G1).
-            let track_delta = if *track_delta == 0 { app.ui.drag_track_delta } else { *track_delta };
-            let track_delta = &track_delta;
+            // Reset the remembered track delta on commit; use the event's own `track_delta` (which the
+            // timeline panel already retargeted continuously via `resolve_move`).
+            app.ui.drag_track_delta = 0;
             if *delta == Tick::ZERO && *track_delta == 0 && !*new_track {
                 return;
             }
             let (copy, insert) = (*copy, *insert);
             let (moves, captions) = {
                 let Some(seq) = app.session.active_sequence() else { return };
+                // Only clips of the same track kind as the primary dragged clip change tracks; linked
+                // partner streams (e.g. Audio linked to a Video clip dragged up to V2) follow horizontally
+                // on their own track without jumping/overwriting other audio tracks (Premiere Pro behaviour).
+                let drag_kind = clips.first().and_then(|c| seq.find_item(ClipId(c.0))).and_then(|(tid, _)| seq.track(tid)).map(|t| t.kind);
                 let mut seen = std::collections::HashSet::new();
                 let mut ids: Vec<u64> = clips.iter().map(|c| c.0).filter(|c| seen.insert(*c)).collect();
                 // Dragging a clip that is part of the selection carries the selection with it, captions
@@ -255,16 +258,19 @@ fn clip(app: &mut FilmcraftApp, _ctx: &egui::Context, event: &EditEvent<ClipEdit
                     .iter()
                     .filter_map(|c| {
                         let (tid, it) = seq.find_item(ClipId(*c))?;
-                        let dest_tid = shift_track(seq, tid, *track_delta).unwrap_or(tid);
-                        let to = if *new_track { json!("new") } else { json!(dest_tid.0) };
+                        let same_kind = drag_kind.is_none_or(|k| seq.track(tid).is_some_and(|t| t.kind == k));
+                        let eff_delta = if same_kind { *track_delta } else { 0 };
+                        let eff_new = *new_track && same_kind;
+                        let dest_tid = shift_track(seq, tid, eff_delta).unwrap_or(tid);
+                        let to = if eff_new { json!("new") } else { json!(dest_tid.0) };
                         // G5: a drop that lands a sliver away from a neighbour's edge closes the gap without
                         // overlapping neighbours or snapping back to its own start.
-                        let at = if *new_track {
+                        let at = if eff_new {
                             (it.start + *delta).max(Tick::ZERO)
                         } else {
                             close_the_gap(seq, dest_tid, &clip_ids, it.start, (it.start + *delta).max(Tick::ZERO), it.duration, snap_now)
                         };
-                        if at == it.start && dest_tid == tid && !*new_track {
+                        if at == it.start && dest_tid == tid && !eff_new {
                             return None;
                         }
                         Some(json!({"clip": c, "track": to, "time": at.0}))

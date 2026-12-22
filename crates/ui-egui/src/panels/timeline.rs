@@ -244,6 +244,11 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         toolbar::settings(app, ui, &toolbar.settings);
     }
     drops::pending_files_dialog(app, ui);
+    let had_gesture_edits = output.edits.iter().any(|e| matches!(e, craft::timeline::ui::TimelineEdit::Clip(_) | craft::timeline::ui::TimelineEdit::Line { .. }));
+    if app.tl.preview.is_running() && !had_gesture_edits && !ctx.input(|i| i.pointer.primary_down()) {
+        app.tl.preview.clear();
+        app.ui.drag_track_delta = 0;
+    }
     draw_drag_axis(app, ui);
     if let Some(error) = &output.timecode_error {
         app.ui.status = craft::ui::runtime::env::Env::of(ui).words::<craft::timeline::ui::TimecodeWords>().message(error);
